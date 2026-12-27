@@ -1,0 +1,6 @@
+{
+  "name": "CricketBet",
+  "description": "Play, bet, and track live cricket and multi-sport matches with real-time odds, bet tracking, and account sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

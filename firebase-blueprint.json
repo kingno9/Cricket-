@@ -1,0 +1,287 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User virtual wallet balance and CricketBet preferences.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the profile owner."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Public display name for the player."
+        },
+        "walletBalance": {
+          "type": "number",
+          "description": "Virtual play-money balance in INR."
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["INR"],
+          "description": "Currency code for virtual wallet display."
+        },
+        "defaultStake": {
+          "type": "number",
+          "description": "Default quick-stake preset amount."
+        },
+        "liveUpdates": {
+          "type": "boolean",
+          "description": "Whether live score simulation ticks are enabled."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was last updated."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "walletBalance",
+        "currency",
+        "defaultStake",
+        "liveUpdates",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Bet": {
+      "title": "Bet",
+      "description": "A simulated virtual play-money bet placed on a sporting match.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique bet document identifier."
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "matchId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Identifier of the target match."
+        },
+        "matchTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Short match title such as IND vs AUS."
+        },
+        "sport": {
+          "type": "string",
+          "enum": ["cricket", "football", "tennis", "basketball"],
+          "description": "Sport category."
+        },
+        "selection": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Chosen outcome label."
+        },
+        "marketLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Market type label such as Match Winner."
+        },
+        "odds": {
+          "type": "number",
+          "description": "Decimal odds at placement."
+        },
+        "stake": {
+          "type": "number",
+          "description": "Virtual stake amount in INR."
+        },
+        "potentialPayout": {
+          "type": "number",
+          "description": "Potential return (stake * odds)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "won", "lost", "cashed_out"],
+          "description": "Bet lifecycle status."
+        },
+        "settledPayout": {
+          "type": "number",
+          "description": "Actual virtual payout upon settlement."
+        },
+        "legsJson": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Optional JSON-encoded array of structured combo bet legs."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when bet was placed."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when bet was last updated."
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "matchId",
+        "matchTitle",
+        "sport",
+        "selection",
+        "marketLabel",
+        "odds",
+        "stake",
+        "potentialPayout",
+        "status",
+        "settledPayout",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Append-only ledger record for virtual wallet balance changes.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique transaction ID."
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["deposit", "withdraw", "reset", "bet_placed", "bet_won", "cash_out"],
+          "description": "Transaction category."
+        },
+        "amount": {
+          "type": "number",
+          "description": "Signed virtual INR delta."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Human-readable description."
+        },
+        "balanceAfter": {
+          "type": "number",
+          "description": "Resulting virtual balance after this entry."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when recorded."
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "type",
+        "amount",
+        "label",
+        "balanceAfter",
+        "createdAt"
+      ]
+    },
+    "SavedBanner": {
+      "title": "SavedBanner",
+      "description": "Sanitized editable layered SVG banner saved by the user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique banner ID."
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "User-given banner title."
+        },
+        "svgContent": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 200000,
+          "description": "DOMPurify-sanitized layered SVG string."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated."
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "title",
+        "svgContent",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "UserProfile" },
+      "description": "Owner-only player profile, virtual wallet balance, and preferences."
+    },
+    "/users/{userId}/bets/{betId}": {
+      "schema": { "$ref": "Bet" },
+      "description": "Owner-only simulated bets linked to a parent user profile."
+    },
+    "/users/{userId}/transactions/{txId}": {
+      "schema": { "$ref": "Transaction" },
+      "description": "Owner-only append-only ledger of virtual wallet transactions."
+    },
+    "/users/{userId}/banners/{bannerId}": {
+      "schema": { "$ref": "SavedBanner" },
+      "description": "Owner-only saved layered SVG banners from the Banner Studio."
+    }
+  }
+}

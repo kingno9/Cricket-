@@ -1,0 +1,80 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Outfit", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+  --color-cb-blue: #0b57f5;
+  --color-cb-blue-hover: #0847cc;
+  --color-cb-navy: #0a1833;
+  --color-cb-bg: #edf2f9;
+  --color-cb-surface: #f4f7fc;
+  --color-cb-odds: #d2e0fb;
+  --color-cb-odds-hover: #c1d4fa;
+  --color-cb-live: #f02835;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: #edf2f9;
+    color: #0a1833;
+  }
+
+  .font-display {
+    font-family: var(--font-display);
+  }
+}
+
+.cb-card-shadow {
+  box-shadow: 0 4px 18px -2px rgba(15, 42, 95, 0.08), 0 1px 3px rgba(15, 42, 95, 0.05);
+}
+
+.cb-header-shadow {
+  box-shadow: 0 1px 8px rgba(15, 42, 95, 0.06);
+}
+
+.cb-bottom-shadow {
+  box-shadow: 0 -4px 18px rgba(15, 42, 95, 0.08);
+}
+
+.cb-hero-bg {
+  background: linear-gradient(120deg, #eff4fb 0%, #eaf1fa 52%, #e3eefb 100%);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@keyframes cb-live-pulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.4;
+  }
+  50% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+}
+
+.cb-live-ring {
+  animation: cb-live-pulse 1.8s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cb-live-ring {
+    animation: none;
+  }
+}
