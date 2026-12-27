@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  deleteUser,
   onAuthStateChanged,
   signInWithPopup,
   signOut,
@@ -9,12 +10,15 @@ import { ArrowRight, Receipt, Search, Star, X } from 'lucide-react';
 import { auth, googleProvider, testConnection } from './lib/firebase';
 import {
   adjustWalletAtomic,
+  deleteUserProfileDoc,
   ensureUserProfile,
+  partialCashOutAtomic,
   placeBetAtomic,
   settleBetAtomic,
   subscribeUserBets,
   subscribeUserProfile,
   subscribeUserTransactions,
+  updateBetLegsAtomic,
   updateUserPreferences,
 } from './lib/firebaseService';
 import { TRANSLATIONS, type Language } from './lib/i18n';
@@ -49,10 +53,15 @@ import { SupportModal } from './components/SupportModal';
 import { AdminConsoleModal } from './components/AdminConsoleModal';
 import { AgeGateModal, PinLockScreen } from './components/SecurityGates';
 import { OfflineIndicator } from './components/PWAControls';
-import { MyBetsView } from './components/MyBetsView';
+import { MyBetsView, computeDynamicCashOut } from './components/MyBetsView';
 import { HistoryView } from './components/HistoryView';
 import { SettingsView, type OddsFormat } from './components/SettingsView';
 import { AuthModal, InfoModal, MenuDrawer } from './components/AuthModal';
+import { LeaderboardModal } from './components/LeaderboardModal';
+import { BetReceiptModal } from './components/BetReceiptModal';
+import { RewardsModal, type StreakState } from './components/RewardsModal';
+import { OnboardingTour } from './components/OnboardingTour';
+import { triggerFeedback } from './lib/feedback';
 
 const STORAGE_KEYS = {
   oddsFormat: 'cb_odds_format',
@@ -72,6 +81,12 @@ const STORAGE_KEYS = {
   withdrawQueue: 'cb_withdraw_queue',
   ageOk: 'cb_age_ok',
   appPin: 'cb_app_pin',
+  darkMode: 'cb_dark_mode',
+  autoCashOut: 'cb_auto_cashout',
+  soundEnabled: 'cb_sound_enabled',
+  hapticsEnabled: 'cb_haptics_enabled',
+  streak: 'cb_daily_streak',
+  tourSeen: 'cb_tour_seen',
 } as const;
 
 type InfoKey = 'odds' | 'fair' | 'payout' | 'support' | 'help' | 'terms' | 'privacy';
@@ -218,6 +233,12 @@ function CricketBetApp() {
   const [adminOpen, setAdminOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [leaderboardOpen, setLeaderboardOpen] = useState(false);
+  const [rewardsOpen, setRewardsOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState<boolean>(
+    () => readLocalBoolean(STORAGE_KEYS.ageOk, false) && !readLocalBoolean(STORAGE_KEYS.tourSeen, false)
+  );
+  const [receiptBet, setReceiptBet] = useState<Bet | null>(null);
   const [infoKey, setInfoKey] = useState<InfoKey | null>(null);
 
   // Security Gates
@@ -300,6 +321,24 @@ function CricketBetApp() {
   const [withdrawQueue, setWithdrawQueue] = useState<PendingWithdrawal[]>(() =>
     readLocalJSON<PendingWithdrawal[]>(STORAGE_KEYS.withdrawQueue, [])
   );
+  const [darkMode, setDarkMode] = useState<boolean>(() =>
+    readLocalBoolean(STORAGE_KEYS.darkMode, false)
+  );
+  const [autoCashOutTargets, setAutoCashOutTargets] = useState<Record<string, number>>(() =>
+    readLocalJSON<Record<string, number>>(STORAGE_KEYS.autoCashOut, {})
+  );
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() =>
+    readLocalBoolean(STORAGE_KEYS.soundEnabled, true)
+  );
+  const [hapticsEnabled, setHapticsEnabled] = useState<boolean>(() =>
+    readLocalBoolean(STORAGE_KEYS.hapticsEnabled, true)
+  );
+  const [streak, setStreak] = useState<StreakState>(() =>
+    readLocalJSON<StreakState>(STORAGE_KEYS.streak, { count: 0, lastClaimDate: '' })
+  );
+  const [pullDist, setPullDist] = useState(0);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const pullStartYRef = useRef<number | null>(null);
 
   const [notifications, setNotifications] = useState<AppNotification[]>([
     {
@@ -325,6 +364,11 @@ function CricketBetApp() {
   const [toast, setToast] = useState<string | null>(null);
   const matchesSectionRef = useRef<HTMLElement>(null);
   const settledMatchIdsRef = useRef<Set<string>>(new Set());
+  const autoCashOutInFlightRef = useRef<Set<string>>(new Set());
+  const feedbackOptsRef = useRef({ soundEnabled, hapticsEnabled });
+  useEffect(() => {
+    feedbackOptsRef.current = { soundEnabled, hapticsEnabled };
+  }, [soundEnabled, hapticsEnabled]);
 
   const t = TRANSLATIONS[language];
 
@@ -422,6 +466,22 @@ function CricketBetApp() {
     [matches, detailMatchId]
   );
 
+  const { playerNetPL, playerWinRate } = useMemo(() => {
+    const settled = activeBets.filter((b) => b.status !== 'open');
+    const totalStaked = settled.reduce((s, b) => s + b.stake, 0);
+    const totalReturned = settled.reduce(
+      (s, b) => s + (b.status === 'won' || b.status === 'cashed_out' ? b.settledPayout : 0),
+      0
+    );
+    const wins = settled.filter(
+      (b) => b.status === 'won' || (b.status === 'cashed_out' && b.settledPayout > b.stake)
+    ).length;
+    return {
+      playerNetPL: Math.round((totalReturned - totalStaked) * 100) / 100,
+      playerWinRate: settled.length > 0 ? Math.round((wins / settled.length) * 100) : 0,
+    };
+  }, [activeBets]);
+
   const betsRef = useRef<Bet[]>(activeBets);
   const balanceRef = useRef<number>(activeBalance);
   const userRef = useRef<FirebaseUser | null>(user);
@@ -447,6 +507,11 @@ function CricketBetApp() {
   useEffect(() => {
     void testConnection();
   }, []);
+
+  // Apply Dark Mode class on <html>
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', darkMode);
+  }, [darkMode]);
 
   // Session break reminder every 20 minutes when enabled
   useEffect(() => {
@@ -565,6 +630,53 @@ function CricketBetApp() {
     [pushNotification]
   );
 
+  // Watch open bets against auto cash-out thresholds on live odds updates
+  useEffect(() => {
+    const entries = Object.entries(autoCashOutTargets);
+    if (entries.length === 0) return;
+
+    const triggered: Array<{ bet: Bet; offer: number }> = [];
+    for (const [betId, target] of entries) {
+      if (!target || target <= 0 || autoCashOutInFlightRef.current.has(betId)) continue;
+      const bet = activeBets.find((b) => b.id === betId && b.status === 'open');
+      if (!bet) continue;
+      const { offer } = computeDynamicCashOut(bet, matches);
+      if (offer >= target) {
+        autoCashOutInFlightRef.current.add(betId);
+        triggered.push({ bet, offer });
+      }
+    }
+
+    if (triggered.length === 0) return;
+
+    setAutoCashOutTargets((prev) => {
+      const next = { ...prev };
+      for (const item of triggered) {
+        delete next[item.bet.id];
+      }
+      writeLocalJSON(STORAGE_KEYS.autoCashOut, next);
+      return next;
+    });
+
+    void (async () => {
+      for (const { bet, offer } of triggered) {
+        try {
+          await settleSingleBet(
+            bet,
+            'cashed_out',
+            offer,
+            `Auto cash-out triggered: ₹${offer.toFixed(2)} on ${bet.matchTitle}.`
+          );
+          showToast(`Auto cash-out: ₹${offer.toFixed(2)}`);
+        } catch (err) {
+          console.error('Auto cash-out failed:', err);
+        } finally {
+          autoCashOutInFlightRef.current.delete(bet.id);
+        }
+      }
+    })();
+  }, [matches, activeBets, autoCashOutTargets, settleSingleBet, showToast]);
+
   // Live ticker for score, odds, commentary, alerts, and optional auto-settle
   useEffect(() => {
     if (!activeLiveUpdates) return;
@@ -577,89 +689,131 @@ function CricketBetApp() {
 
       setMatches((prev) =>
         prev.map((m) => {
-          if (m.id !== 'ind-vs-aus-t20' || !m.isLive) return m;
+          if (!m.isLive) return m;
 
-          const [runsStr, wktsStr] = m.score.split('/');
-          let runs = Number(runsStr) || 148;
-          let wkts = Number(wktsStr) || 3;
+          // Cricket live ticker (IND vs AUS & ENG vs SA)
+          if (m.id === 'ind-vs-aus-t20' || m.id === 'eng-vs-sa-odi') {
+            const isT20 = m.id === 'ind-vs-aus-t20';
+            const maxOvers = m.totalOvers || (isT20 ? 20 : 50);
+            const [runsStr, wktsStr] = m.score.split('/');
+            let runs = Number(runsStr) || (isT20 ? 148 : 214);
+            let wkts = Number(wktsStr) || (isT20 ? 3 : 5);
 
-          const [ovMajorStr, ovMinorStr] = m.oversOrClock.replace(' ov', '').split('.');
-          let ovMajor = Number(ovMajorStr) || 18;
-          let ovMinor = Number(ovMinorStr) || 2;
+            const [ovMajorStr, ovMinorStr] = m.oversOrClock.replace(' ov', '').split('.');
+            let ovMajor = Number(ovMajorStr) || (isT20 ? 18 : 34);
+            let ovMinor = Number(ovMinorStr) || (isT20 ? 2 : 4);
 
-          if (ovMajor >= 20) return m;
+            if (ovMajor >= maxOvers) return m;
 
-          const event =
-            LIVE_COMMENTARY_POOL[Math.floor(Math.random() * LIVE_COMMENTARY_POOL.length)];
-          ovMinor += 1;
-          if (ovMinor >= 6) {
-            ovMajor += 1;
-            ovMinor = 0;
-          }
+            const event =
+              LIVE_COMMENTARY_POOL[Math.floor(Math.random() * LIVE_COMMENTARY_POOL.length)];
+            ovMinor += 1;
+            if (ovMinor >= 6) {
+              ovMajor += 1;
+              ovMinor = 0;
+            }
 
-          runs += event.runs;
-          if (event.wickets > 0 && wkts < 9) {
-            wkts += 1;
-          }
+            runs += event.runs;
+            if (event.wickets > 0 && wkts < 9) {
+              wkts += 1;
+            }
 
-          const newOverLabel = `${ovMajor}.${ovMinor}`;
-          const newCommentary: CommentaryItem = {
-            id: `c_${Date.now()}`,
-            over: newOverLabel,
-            badge: event.badge,
-            badgeTone: event.badgeTone,
-            text: event.text,
-          };
+            const newOverLabel = `${ovMajor}.${ovMinor}`;
+            const currentOverNum = ovMinor === 0 ? ovMajor : ovMajor + 1;
+            const prevSummary = m.overSummary ? [...m.overSummary] : [];
+            const lastIdx = prevSummary.length - 1;
+            if (lastIdx >= 0 && prevSummary[lastIdx].over === currentOverNum) {
+              prevSummary[lastIdx] = {
+                ...prevSummary[lastIdx],
+                runs: prevSummary[lastIdx].runs + event.runs,
+                wickets: prevSummary[lastIdx].wickets + event.wickets,
+              };
+            } else {
+              prevSummary.push({
+                over: currentOverNum,
+                runs: event.runs,
+                wickets: event.wickets,
+              });
+            }
 
-          const updatedOdds = m.odds.map((opt) => {
-            if (opt.id === 'draw') return opt;
-            const nudge =
-              event.wickets > 0
-                ? opt.id === 'ind-win'
-                  ? 0.06
-                  : -0.06
-                : (Math.random() - 0.5) * 0.05;
-            return {
-              ...opt,
-              odds: Math.max(1.12, Math.min(8.5, Math.round((opt.odds + nudge) * 100) / 100)),
+            const newCommentary: CommentaryItem = {
+              id: `c_${Date.now()}_${m.id}`,
+              over: newOverLabel,
+              badge: event.badge,
+              badgeTone: event.badgeTone,
+              text: event.text,
             };
-          });
 
-          if (event.wickets > 0) {
-            alertPayload = {
-              title: `Wicket! ${m.title}`,
-              message: `Score is now ${runs}/${wkts} (${newOverLabel} ov).`,
-              tone: 'alert',
-            };
-          } else if (event.runs === 6) {
-            alertPayload = {
-              title: `SIX! ${m.title}`,
-              message: `Big hit! India moves to ${runs}/${wkts} (${newOverLabel} ov).`,
-              tone: 'win',
-            };
-          }
+            const updatedOdds = m.odds.map((opt, idx) => {
+              if (opt.id === 'draw' || opt.id === 'tie') return opt;
+              const nudge =
+                event.wickets > 0
+                  ? idx === 0
+                    ? 0.06
+                    : -0.06
+                  : (Math.random() - 0.5) * 0.05;
+              return {
+                ...opt,
+                odds: Math.max(1.12, Math.min(8.5, Math.round((opt.odds + nudge) * 100) / 100)),
+              };
+            });
 
-          if (ovMajor >= 20) {
-            finishedMatchId = m.id;
-            finishedMatchTitle = m.title;
+            if (isT20 && event.wickets > 0) {
+              alertPayload = {
+                title: `Wicket! ${m.title}`,
+                message: `Score is now ${runs}/${wkts} (${newOverLabel} ov).`,
+                tone: 'alert',
+              };
+              triggerFeedback('wicket', feedbackOptsRef.current);
+            } else if (isT20 && event.runs === 6) {
+              alertPayload = {
+                title: `SIX! ${m.title}`,
+                message: `Big hit! ${m.teamA.name} moves to ${runs}/${wkts} (${newOverLabel} ov).`,
+                tone: 'win',
+              };
+              triggerFeedback('six', feedbackOptsRef.current);
+            }
+
+            if (ovMajor >= maxOvers) {
+              finishedMatchId = m.id;
+              finishedMatchTitle = m.title;
+              return {
+                ...m,
+                isLive: false,
+                statusLabel: 'Innings Complete',
+                score: `${runs}/${wkts}`,
+                oversOrClock: `${maxOvers}.0 ov`,
+                odds: updatedOdds,
+                overSummary: prevSummary.slice(-20),
+                commentary: [newCommentary, ...(m.commentary || [])].slice(0, 20),
+              };
+            }
+
             return {
               ...m,
-              isLive: false,
-              statusLabel: 'Innings Complete',
               score: `${runs}/${wkts}`,
-              oversOrClock: '20.0 ov',
+              oversOrClock: `${newOverLabel} ov`,
               odds: updatedOdds,
+              overSummary: prevSummary.slice(-20),
               commentary: [newCommentary, ...(m.commentary || [])].slice(0, 20),
             };
           }
 
-          return {
-            ...m,
-            score: `${runs}/${wkts}`,
-            oversOrClock: `${newOverLabel} ov`,
-            odds: updatedOdds,
-            commentary: [newCommentary, ...(m.commentary || [])].slice(0, 20),
-          };
+          // Multi-sport live clock & odds nudges (Football, Tennis, Basketball)
+          let nextClock = m.oversOrClock;
+          if (m.sport === 'football' && m.oversOrClock.endsWith("'")) {
+            const min = Math.min(90, (Number(m.oversOrClock.replace("'", '')) || 67) + 1);
+            nextClock = `${min}'`;
+          }
+          const updatedOdds = m.odds.map((opt) => {
+            if (Math.random() > 0.55) return opt;
+            const nudge = (Math.random() - 0.5) * 0.04;
+            return {
+              ...opt,
+              odds: Math.max(1.15, Math.min(7.5, Math.round((opt.odds + nudge) * 100) / 100)),
+            };
+          });
+          return { ...m, oversOrClock: nextClock, odds: updatedOdds };
         })
       );
 
@@ -766,6 +920,7 @@ function CricketBetApp() {
       );
       return [...withoutSameMarket, selection].slice(0, 10);
     });
+    triggerFeedback('tap', feedbackOptsRef.current);
   };
 
   const handleRemoveSelection = (key: string) => {
@@ -777,11 +932,15 @@ function CricketBetApp() {
     setSlipOpen(false);
   };
 
-  const handlePlaceBets = async (mode: 'single' | 'combo', stakePerBet: number) => {
+  const handlePlaceBets = async (mode: 'single' | 'combo' | 'builder', stakePerBet: number) => {
     if (betSelections.length === 0) return;
 
-    const isCombo = mode === 'combo' && betSelections.length >= 2;
-    const comboLegs: ComboLeg[] | undefined = isCombo
+    const isBuilder = mode === 'builder' && betSelections.length >= 2;
+    const isMulti = (mode === 'combo' || isBuilder) && betSelections.length >= 2;
+    const ticketOdds = isBuilder
+      ? Math.round(combinedOdds * 0.92 * 100) / 100
+      : combinedOdds;
+    const comboLegs: ComboLeg[] | undefined = isMulti
       ? betSelections.map((s) => ({
           matchId: s.matchId,
           matchTitle: s.matchTitle,
@@ -793,20 +952,21 @@ function CricketBetApp() {
       : undefined;
 
     const toPlace: Array<{ selection: BetSlipSelection; stake: number; legs?: ComboLeg[] }> =
-      isCombo
+      isMulti
         ? [
             {
               selection: {
-                matchId: 'combo-multi',
-                matchTitle: `Combo · ${betSelections.map((s) => s.matchTitle).join(' + ')}`.slice(
-                  0,
-                  76
-                ),
+                matchId: isBuilder ? betSelections[0].matchId : 'combo-multi',
+                matchTitle: isBuilder
+                  ? betSelections[0].matchTitle
+                  : `Combo · ${betSelections.map((s) => s.matchTitle).join(' + ')}`.slice(0, 76),
                 sport: betSelections[0].sport,
-                marketLabel: `Combo (${betSelections.length} Picks)`,
-                selectionId: 'combo',
+                marketLabel: isBuilder
+                  ? `Bet Builder (${betSelections.length} Picks)`
+                  : `Combo (${betSelections.length} Picks)`,
+                selectionId: isBuilder ? 'builder' : 'combo',
                 selection: betSelections.map((s) => s.selection).join(' / ').slice(0, 58),
-                odds: combinedOdds,
+                odds: ticketOdds,
               },
               stake: stakePerBet,
               legs: comboLegs,
@@ -872,13 +1032,16 @@ function CricketBetApp() {
         setGuestBalance(runningBalance);
       }
 
-      const label = isCombo
+      const label = isBuilder
+        ? `Bet Builder placed (${betSelections.length} picks)`
+        : isMulti
         ? `Combo bet placed (${betSelections.length} legs)`
         : `${toPlace.length} bet${toPlace.length > 1 ? 's' : ''} placed`;
+      triggerFeedback('bet', feedbackOptsRef.current);
       showToast(label);
       pushNotification(
         'Bet Placed',
-        `${label} · Total ₹${(isCombo ? stakePerBet : stakePerBet * betSelections.length).toFixed(
+        `${label} · Total ₹${(isMulti ? stakePerBet : stakePerBet * betSelections.length).toFixed(
           0
         )}`,
         'info'
@@ -899,7 +1062,140 @@ function CricketBetApp() {
         amount,
         `Cashed out ₹${amount.toFixed(0)} from ${bet.matchTitle}.`
       );
+      setAutoCashOutTargets((prev) => {
+        if (!(bet.id in prev)) return prev;
+        const next = { ...prev };
+        delete next[bet.id];
+        writeLocalJSON(STORAGE_KEYS.autoCashOut, next);
+        return next;
+      });
       showToast(`Cashed out ₹${amount.toFixed(2)}`);
+    } finally {
+      setBusyBetId(null);
+    }
+  };
+
+  const handlePartialCashOut = async (
+    bet: Bet,
+    cashOutAmount: number,
+    remainingStake: number
+  ) => {
+    setBusyBetId(bet.id);
+    try {
+      const cleanPayout = Math.round(cashOutAmount * 100) / 100;
+      const cleanStake = Math.round(Math.max(10, remainingStake) * 100) / 100;
+      if (user) {
+        await partialCashOutAtomic(user.uid, activeBalance, bet, cleanPayout, cleanStake);
+      } else {
+        const newBal = Math.round((activeBalance + cleanPayout) * 100) / 100;
+        const remainingPotential = Math.round(cleanStake * bet.odds * 100) / 100;
+        const newBet: Bet = {
+          ...bet,
+          id: `bet_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          stake: cleanStake,
+          potentialPayout: remainingPotential,
+          status: 'open',
+          settledPayout: 0,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        };
+        setGuestBalance(newBal);
+        setGuestBets((prev) => [
+          newBet,
+          ...prev.map((b) =>
+            b.id === bet.id
+              ? { ...b, status: 'cashed_out' as const, settledPayout: cleanPayout, updatedAt: new Date() }
+              : b
+          ),
+        ]);
+        setGuestTransactions((prev) => [
+          {
+            id: `tx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            userId: 'guest',
+            type: 'cash_out',
+            amount: cleanPayout,
+            label: `50% Cash out: ${bet.matchTitle}`,
+            balanceAfter: newBal,
+            createdAt: new Date(),
+          },
+          ...prev,
+        ]);
+      }
+      setAutoCashOutTargets((prev) => {
+        if (!(bet.id in prev)) return prev;
+        const next = { ...prev };
+        delete next[bet.id];
+        writeLocalJSON(STORAGE_KEYS.autoCashOut, next);
+        return next;
+      });
+      pushNotification(
+        'Partial Cash Out Complete',
+        `Cashed out ₹${cleanPayout.toFixed(0)} · ₹${cleanStake.toFixed(0)} still active on ${bet.matchTitle}.`,
+        'win'
+      );
+      showToast(`50% cashed out: ₹${cleanPayout.toFixed(2)}`);
+    } finally {
+      setBusyBetId(null);
+    }
+  };
+
+  const handleSetAutoCashOut = (betId: string, target: number | null) => {
+    setAutoCashOutTargets((prev) => {
+      const next = { ...prev };
+      if (target === null || target <= 0) {
+        delete next[betId];
+      } else {
+        next[betId] = Math.round(target * 100) / 100;
+      }
+      writeLocalJSON(STORAGE_KEYS.autoCashOut, next);
+      return next;
+    });
+    showToast(
+      target && target > 0
+        ? `Auto cash-out set at ₹${target.toFixed(0)}`
+        : 'Auto cash-out cleared'
+    );
+  };
+
+  const handleSetLegStatus = async (bet: Bet, legIndex: number, status: 'won' | 'lost') => {
+    if (!bet.legs || !bet.legs[legIndex]) return;
+    setBusyBetId(bet.id);
+    try {
+      const updatedLegs: ComboLeg[] = bet.legs.map((leg, i) =>
+        i === legIndex ? { ...leg, status } : leg
+      );
+      const anyLost = updatedLegs.some((l) => l.status === 'lost');
+      const allWon = updatedLegs.every((l) => l.status === 'won');
+
+      if (user) {
+        await updateBetLegsAtomic(user.uid, bet.id, updatedLegs);
+      } else {
+        setGuestBets((prev) =>
+          prev.map((b) =>
+            b.id === bet.id ? { ...b, legs: updatedLegs, updatedAt: new Date() } : b
+          )
+        );
+      }
+
+      if (anyLost) {
+        await settleSingleBet(
+          { ...bet, legs: updatedLegs },
+          'lost',
+          0,
+          `Combo leg lost on ${bet.legs[legIndex].matchTitle}. Bet settled as lost.`
+        );
+        showToast('Leg lost — combo settled');
+      } else if (allWon) {
+        await settleSingleBet(
+          { ...bet, legs: updatedLegs },
+          'won',
+          bet.potentialPayout,
+          `All ${updatedLegs.length} combo legs won ₹${bet.potentialPayout.toFixed(2)}!`
+        );
+        showToast(`All legs won! ₹${bet.potentialPayout.toFixed(2)}`);
+      } else {
+        showToast(`Leg marked ${status}`);
+      }
     } finally {
       setBusyBetId(null);
     }
@@ -1133,7 +1429,160 @@ function CricketBetApp() {
     setSessionReminder(false);
     setOddsFormat('decimal');
     setLanguage('en');
+    setDarkMode(false);
+    setAutoCashOutTargets({});
     showToast('Local data cleared');
+  };
+
+  const handleToggleDarkMode = (enabled: boolean) => {
+    setDarkMode(enabled);
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.darkMode, String(enabled));
+    } catch {
+      // Ignore
+    }
+    showToast(enabled ? 'Dark mode enabled' : 'Light mode enabled');
+  };
+
+  const handleToggleSound = (enabled: boolean) => {
+    setSoundEnabled(enabled);
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.soundEnabled, String(enabled));
+    } catch {
+      // Ignore
+    }
+    if (enabled) triggerFeedback('tap', { soundEnabled: true, hapticsEnabled });
+    showToast(enabled ? 'Sound effects on' : 'Sound effects off');
+  };
+
+  const handleToggleHaptics = (enabled: boolean) => {
+    setHapticsEnabled(enabled);
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.hapticsEnabled, String(enabled));
+    } catch {
+      // Ignore
+    }
+    if (enabled) triggerFeedback('tap', { soundEnabled: false, hapticsEnabled: true });
+    showToast(enabled ? 'Haptics enabled' : 'Haptics off');
+  };
+
+  const handleClaimDaily = async (bonusAmount: number) => {
+    const today = new Date().toISOString().slice(0, 10);
+    if (streak.lastClaimDate === today) return;
+    const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+    const nextCount = streak.lastClaimDate === yesterday ? streak.count + 1 : 1;
+    const nextStreak: StreakState = { count: nextCount, lastClaimDate: today };
+
+    setStreak(nextStreak);
+    writeLocalJSON(STORAGE_KEYS.streak, nextStreak);
+    await handleDeposit(bonusAmount, 'Daily Streak', 0);
+    triggerFeedback('win', feedbackOptsRef.current);
+    showToast(`Day ${nextCount} bonus claimed: ₹${bonusAmount}!`);
+  };
+
+  const handleFinishTour = () => {
+    setTourOpen(false);
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.tourSeen, 'true');
+    } catch {
+      // Ignore
+    }
+  };
+
+  const handleExportBackup = () => {
+    const payload = {
+      app: 'CricketBet',
+      exportedAt: new Date().toISOString(),
+      preferences: {
+        oddsFormat,
+        language,
+        darkMode,
+        matchAlerts,
+        autoSettle,
+        dailyLimit,
+        depositLimit,
+        sessionReminder,
+        soundEnabled,
+        hapticsEnabled,
+      },
+      favorites,
+      reminders,
+      usedPromos,
+      supportTickets,
+      streak,
+      autoCashOutTargets,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `cricketbet-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Backup JSON downloaded');
+  };
+
+  const handleImportBackup = (rawJson: string) => {
+    try {
+      const data = JSON.parse(rawJson) as Record<string, unknown>;
+      if (data.app !== 'CricketBet') {
+        showToast('Invalid backup file');
+        return;
+      }
+      if (Array.isArray(data.favorites)) {
+        const clean = data.favorites.filter((x): x is string => typeof x === 'string');
+        setFavorites(clean);
+        writeLocalJSON(STORAGE_KEYS.favorites, clean);
+      }
+      if (Array.isArray(data.reminders)) {
+        const clean = data.reminders.filter((x): x is string => typeof x === 'string');
+        setReminders(clean);
+        writeLocalJSON(STORAGE_KEYS.reminders, clean);
+      }
+      if (data.streak && typeof data.streak === 'object') {
+        const s = data.streak as Partial<StreakState>;
+        if (typeof s.count === 'number' && typeof s.lastClaimDate === 'string') {
+          const next = { count: s.count, lastClaimDate: s.lastClaimDate };
+          setStreak(next);
+          writeLocalJSON(STORAGE_KEYS.streak, next);
+        }
+      }
+      if (data.preferences && typeof data.preferences === 'object') {
+        const p = data.preferences as Record<string, unknown>;
+        if (p.oddsFormat === 'decimal' || p.oddsFormat === 'fractional') {
+          setOddsFormat(p.oddsFormat);
+        }
+        if (p.language === 'en' || p.language === 'hi') {
+          setLanguage(p.language);
+        }
+        if (typeof p.darkMode === 'boolean') setDarkMode(p.darkMode);
+        if (typeof p.soundEnabled === 'boolean') setSoundEnabled(p.soundEnabled);
+        if (typeof p.hapticsEnabled === 'boolean') setHapticsEnabled(p.hapticsEnabled);
+      }
+      showToast('Backup restored successfully');
+    } catch {
+      showToast('Could not read backup file');
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    if (!user) return;
+    try {
+      await deleteUserProfileDoc(user.uid);
+      await deleteUser(user);
+      handleClearLocalData();
+      setAuthModalOpen(false);
+      showToast('Account deleted');
+    } catch (err) {
+      const code =
+        err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
+      if (code === 'auth/requires-recent-login') {
+        showToast('Please sign out and sign in again to delete your account.');
+      } else {
+        showToast('Could not delete account right now.');
+      }
+      throw err;
+    }
   };
 
   const handleToggleLanguage = (next: Language) => {
@@ -1265,6 +1714,9 @@ function CricketBetApp() {
           } catch {
             // Ignore
           }
+          if (!readLocalBoolean(STORAGE_KEYS.tourSeen, false)) {
+            setTourOpen(true);
+          }
         }}
       />
     );
@@ -1292,7 +1744,36 @@ function CricketBetApp() {
           onSignOut={() => void handleSignOut()}
         />
 
-        <main className={`flex-1 ${betSelections.length > 0 ? 'pb-[118px]' : 'pb-[70px]'}`}>
+        <main
+          className={`flex-1 ${betSelections.length > 0 ? 'pb-[118px]' : 'pb-[70px]'}`}
+          onTouchStart={(e) => {
+            if (activeTab === 'home' && window.scrollY <= 2) {
+              pullStartYRef.current = e.touches[0].clientY;
+            }
+          }}
+          onTouchMove={(e) => {
+            if (pullStartYRef.current === null || activeTab !== 'home') return;
+            const dy = e.touches[0].clientY - pullStartYRef.current;
+            if (dy > 10 && window.scrollY <= 2) {
+              setPullDist(Math.min(54, dy * 0.45));
+            }
+          }}
+          onTouchEnd={() => {
+            if (pullDist >= 38 && !isRefreshing) {
+              setIsRefreshing(true);
+              triggerFeedback('refresh', feedbackOptsRef.current);
+              showToast('Live odds refreshed');
+              window.setTimeout(() => setIsRefreshing(false), 550);
+            }
+            setPullDist(0);
+            pullStartYRef.current = null;
+          }}
+        >
+          {(pullDist > 12 || isRefreshing) && activeTab === 'home' && (
+            <div className="py-1.5 text-center text-[10.5px] font-bold text-[#0b57f5] bg-[#eff4ff] border-b border-[#dce6f7]">
+              {isRefreshing ? 'Refreshing live scores...' : t.pullToRefresh}
+            </div>
+          )}
           {activeTab === 'home' && (
             <>
               <HeroCarousel lang={language} t={t} onStartBetting={handleStartBetting} />
@@ -1366,7 +1847,7 @@ function CricketBetApp() {
                           ? t.live
                           : st === 'upcoming'
                           ? t.upcoming
-                          : 'Saved';
+                          : t.savedFilter;
                       return (
                         <button
                           key={st}
@@ -1454,8 +1935,14 @@ function CricketBetApp() {
                 matches={matches}
                 busyBetId={busyBetId}
                 oddsFormat={oddsFormat}
+                autoCashOutTargets={autoCashOutTargets}
                 t={t}
                 onCashOut={(bet, amt) => void handleCashOut(bet, amt)}
+                onPartialCashOut={(bet, cashOutAmt, remStake) =>
+                  void handlePartialCashOut(bet, cashOutAmt, remStake)
+                }
+                onSetAutoCashOut={handleSetAutoCashOut}
+                onSetLegStatus={(bet, idx, status) => void handleSetLegStatus(bet, idx, status)}
                 onSimulateOutcome={(bet, outcome) => void handleSimulateOutcome(bet, outcome)}
                 onBrowseMatches={() => setActiveTab('home')}
               />
@@ -1469,6 +1956,7 @@ function CricketBetApp() {
                 transactions={activeTransactions}
                 oddsFormat={oddsFormat}
                 t={t}
+                onShareReceipt={(bet) => setReceiptBet(bet)}
               />
             </div>
           )}
@@ -1487,17 +1975,29 @@ function CricketBetApp() {
                 depositLimit={depositLimit}
                 sessionReminder={sessionReminder}
                 language={language}
+                darkMode={darkMode}
                 kycVerified={kycVerified}
                 appPin={appPin}
                 t={t}
                 onSavePreferences={handleSavePreferences}
+                onToggleDarkMode={handleToggleDarkMode}
+                soundEnabled={soundEnabled}
+                onToggleSound={handleToggleSound}
+                hapticsEnabled={hapticsEnabled}
+                onToggleHaptics={handleToggleHaptics}
                 onSetAppPin={handleSetAppPin}
                 onOpenAuth={() => setAuthModalOpen(true)}
                 onSignOut={() => void handleSignOut()}
                 onOpenKyc={() => setWalletModal({ open: true, tab: 'kyc' })}
+                onOpenRewards={() => setRewardsOpen(true)}
+                onOpenTour={() => setTourOpen(true)}
                 onOpenSupport={() => setSupportOpen(true)}
+                onOpenLeaderboard={() => setLeaderboardOpen(true)}
                 onOpenAdmin={() => setAdminOpen(true)}
+                onExportBackup={handleExportBackup}
+                onImportBackup={handleImportBackup}
                 onClearLocalData={handleClearLocalData}
+                onDeleteAccount={handleDeleteAccount}
                 onOpenInfo={(key) => setInfoKey(key)}
               />
             </div>
@@ -1646,10 +2146,14 @@ function CricketBetApp() {
           activeTab={activeTab}
           user={user}
           language={language}
+          darkMode={darkMode}
           t={t}
           onClose={() => setMenuOpen(false)}
           onSelectTab={setActiveTab}
           onToggleLanguage={handleToggleLanguage}
+          onToggleDarkMode={() => handleToggleDarkMode(!darkMode)}
+          onOpenLeaderboard={() => setLeaderboardOpen(true)}
+          onOpenRewards={() => setRewardsOpen(true)}
           onOpenAuth={() => setAuthModalOpen(true)}
         />
 
@@ -1663,6 +2167,32 @@ function CricketBetApp() {
           onSignIn={() => void handleSignIn()}
           onSignOut={() => void handleSignOut()}
         />
+
+        <LeaderboardModal
+          open={leaderboardOpen}
+          playerName={activeDisplayName}
+          playerNetPL={playerNetPL}
+          playerWinRate={playerWinRate}
+          t={t}
+          onClose={() => setLeaderboardOpen(false)}
+        />
+
+        <RewardsModal
+          open={rewardsOpen}
+          streak={streak}
+          bets={activeBets}
+          t={t}
+          onClose={() => setRewardsOpen(false)}
+          onClaimDaily={handleClaimDaily}
+        />
+
+        <BetReceiptModal
+          bet={receiptBet}
+          oddsFormat={oddsFormat}
+          onClose={() => setReceiptBet(null)}
+        />
+
+        <OnboardingTour open={tourOpen} onFinish={handleFinishTour} />
 
         <InfoModal featureKey={infoKey} onClose={() => setInfoKey(null)} />
       </div>

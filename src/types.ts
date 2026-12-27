@@ -66,6 +66,41 @@ export interface ComboLeg {
   status?: 'open' | 'won' | 'lost';
 }
 
+export interface SquadMember {
+  name: string;
+  role: string;
+  isCaptain?: boolean;
+}
+
+export interface FallOfWicket {
+  wicket: string;
+  score: string;
+  batter: string;
+  over: string;
+}
+
+export interface PointsRow {
+  team: string;
+  played: number;
+  won: number;
+  lost: number;
+  pts: number;
+  nrr: string;
+}
+
+export interface TopScorer {
+  name: string;
+  team: string;
+  runs: number;
+  wickets?: number;
+}
+
+export interface OverSummary {
+  over: number;
+  runs: number;
+  wickets: number;
+}
+
 export interface Match {
   id: string;
   sport: SportId;
@@ -87,6 +122,14 @@ export interface Match {
   batting?: BattingRow[];
   bowling?: BowlingRow[];
   commentary?: CommentaryItem[];
+  squadA?: SquadMember[];
+  squadB?: SquadMember[];
+  fallOfWickets?: FallOfWicket[];
+  pointsTable?: PointsRow[];
+  topScorers?: TopScorer[];
+  overSummary?: OverSummary[];
+  targetRuns?: number;
+  totalOvers?: number;
 }
 
 export interface BetSlipSelection {

@@ -259,7 +259,7 @@ service cloud.firestore {
           || incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'defaultStake', 'liveUpdates', 'updatedAt'])
         );
 
-      allow delete: if false;
+      allow delete: if isOwner(userId) && isValidId(userId);
 
       // Bets subcollection (Master Gate + terminal state locking + atomicity check)
       match /bets/{betId} {
@@ -281,12 +281,20 @@ service cloud.firestore {
           && isValidId(betId)
           && isValidBet(incoming(), userId, betId)
           && existing().status == 'open'
-          && (incoming().status in ['won', 'lost', 'cashed_out'])
+          && (
+            (
+              (incoming().status in ['won', 'lost', 'cashed_out'])
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'settledPayout', 'legsJson', 'updatedAt'])
+            )
+            || (
+              incoming().status == 'open'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['legsJson', 'updatedAt'])
+            )
+          )
           && incoming().id == existing().id
           && incoming().userId == existing().userId
           && incoming().createdAt == existing().createdAt
-          && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'settledPayout', 'updatedAt']);
+          && incoming().updatedAt == request.time;
 
         allow delete: if false;
       }

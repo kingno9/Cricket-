@@ -198,7 +198,7 @@ export function WalletModal({
               { id: 'deposit', label: t.deposit, Icon: ArrowDownLeft },
               { id: 'withdraw', label: t.withdraw, Icon: ArrowUpRight },
               { id: 'kyc', label: 'KYC', Icon: ShieldCheck },
-              { id: 'refer', label: 'Refer', Icon: Gift },
+              { id: 'refer', label: t.refer, Icon: Gift },
             ] as const
           ).map(({ id, label, Icon }) => (
             <button

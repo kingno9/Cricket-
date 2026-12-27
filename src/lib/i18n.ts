@@ -14,6 +14,7 @@ export interface Translations {
   live: string;
   upcoming: string;
   all: string;
+  savedFilter: string;
   searchPlaceholder: string;
   noMatchesFound: string;
   betSlip: string;
@@ -32,10 +33,13 @@ export interface Translations {
   exploreMatches: string;
   settledBets: string;
   transactions: string;
+  pnlStats: string;
+  ledger: string;
   noSettledBets: string;
   noTransactions: string;
   deposit: string;
   withdraw: string;
+  refer: string;
   walletBalance: string;
   signIn: string;
   signOut: string;
@@ -43,12 +47,16 @@ export interface Translations {
   preferences: string;
   displayName: string;
   language: string;
+  darkMode: string;
   oddsFormat: string;
   defaultStake: string;
   liveScoreUpdates: string;
   matchAlerts: string;
   autoSettle: string;
+  sessionReminder: string;
   dailyStakeLimit: string;
+  dailyDepositLimit: string;
+  responsibleLimits: string;
   savePreferences: string;
   saved: string;
   kycStatus: string;
@@ -60,6 +68,8 @@ export interface Translations {
   scorecard: string;
   markets: string;
   commentary: string;
+  squads: string;
+  pointsTable: string;
   liveOdds: string;
   liveOddsSub: string;
   secureFair: string;
@@ -77,8 +87,28 @@ export interface Translations {
   open: string;
   helpFaq: string;
   contactSupport: string;
+  supportDesk: string;
+  opsConsole: string;
   termsRules: string;
   privacyPolicy: string;
+  leaderboard: string;
+  exportCsv: string;
+  shareReceipt: string;
+  partialCashOut: string;
+  autoCashOut: string;
+  fallOfWickets: string;
+  topScorers: string;
+  installApp: string;
+  appLockPin: string;
+  deleteAccount: string;
+  clearLocalData: string;
+  betBuilder: string;
+  rewards: string;
+  soundEffects: string;
+  hapticFeedback: string;
+  appTour: string;
+  backupRestore: string;
+  pullToRefresh: string;
 }
 
 export const TRANSLATIONS: Record<Language, Translations> = {
@@ -96,6 +126,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     live: 'Live',
     upcoming: 'Upcoming',
     all: 'All',
+    savedFilter: 'Saved',
     searchPlaceholder: 'Search team or league...',
     noMatchesFound: 'No matches found for this filter.',
     betSlip: 'Bet Slip',
@@ -114,10 +145,13 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     exploreMatches: 'Explore Matches',
     settledBets: 'Settled Bets',
     transactions: 'Transactions',
+    pnlStats: 'P&L Stats',
+    ledger: 'Ledger',
     noSettledBets: 'No settled bets yet',
     noTransactions: 'No transactions yet',
     deposit: 'Deposit',
     withdraw: 'Withdraw',
+    refer: 'Refer',
     walletBalance: 'Wallet Balance',
     signIn: 'Sign In',
     signOut: 'Sign Out',
@@ -125,12 +159,16 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     preferences: 'Betting Preferences',
     displayName: 'Display Name',
     language: 'Language',
+    darkMode: 'Dark Mode',
     oddsFormat: 'Odds Format',
     defaultStake: 'Default Quick Stake',
     liveScoreUpdates: 'Live Score Updates',
     matchAlerts: 'Match Alerts',
     autoSettle: 'Auto-Settle Matches',
+    sessionReminder: 'Session Reminder',
     dailyStakeLimit: 'Daily Stake Limit',
+    dailyDepositLimit: 'Daily Deposit Limit',
+    responsibleLimits: 'Responsible Play Limits',
     savePreferences: 'Save Preferences',
     saved: 'Settings Saved',
     kycStatus: 'KYC Verification',
@@ -142,6 +180,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     scorecard: 'Scorecard',
     markets: 'Markets',
     commentary: 'Commentary',
+    squads: 'Squads',
+    pointsTable: 'Table',
     liveOdds: 'Live Odds',
     liveOddsSub: 'Real-Time',
     secureFair: 'Secure & Fair',
@@ -159,8 +199,28 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     open: 'Open',
     helpFaq: 'Help Center & FAQ',
     contactSupport: 'Contact Support',
+    supportDesk: 'Support Ticket Desk',
+    opsConsole: 'Operations Console',
     termsRules: 'Terms & Rules',
     privacyPolicy: 'Privacy Policy',
+    leaderboard: 'Leaderboard',
+    exportCsv: 'Export CSV',
+    shareReceipt: 'Share',
+    partialCashOut: '50% Partial',
+    autoCashOut: 'Auto CO',
+    fallOfWickets: 'Fall of Wickets',
+    topScorers: 'Top Scorers',
+    installApp: 'Install App',
+    appLockPin: 'App Lock PIN',
+    deleteAccount: 'Delete Account',
+    clearLocalData: 'Clear Local Data & Preferences',
+    betBuilder: 'Bet Builder',
+    rewards: 'Daily Rewards & Badges',
+    soundEffects: 'Sound Effects',
+    hapticFeedback: 'Haptic Feedback',
+    appTour: 'App Tour Guide',
+    backupRestore: 'Backup / Restore Data',
+    pullToRefresh: 'Pull to refresh live scores',
   },
   hi: {
     home: 'होम',
@@ -176,6 +236,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     live: 'लाइव',
     upcoming: 'आने वाले',
     all: 'सभी',
+    savedFilter: 'पसंदीदा',
     searchPlaceholder: 'टीम या लीग खोजें...',
     noMatchesFound: 'इस फ़िल्टर के लिए कोई मैच नहीं मिला।',
     betSlip: 'बेट स्लिप',
@@ -194,10 +255,13 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     exploreMatches: 'मैच देखें',
     settledBets: 'पूर्ण बेट्स',
     transactions: 'लेन-देन',
+    pnlStats: 'लाभ/हानि',
+    ledger: 'लेजर',
     noSettledBets: 'अभी कोई पूर्ण बेट नहीं',
     noTransactions: 'अभी कोई लेन-देन नहीं',
     deposit: 'जमा करें',
-    withdraw: 'निकासी करें',
+    withdraw: 'निकासी',
+    refer: 'रेफर',
     walletBalance: 'वॉलेट बैलेंस',
     signIn: 'साइन इन',
     signOut: 'साइन आउट',
@@ -205,12 +269,16 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     preferences: 'बेटिंग पसंद',
     displayName: 'आपका नाम',
     language: 'भाषा (Language)',
+    darkMode: 'डार्क मोड',
     oddsFormat: 'ऑड्स फॉर्मेट',
     defaultStake: 'डिफ़ॉल्ट राशि',
     liveScoreUpdates: 'लाइव स्कोर अपडेट',
     matchAlerts: 'मैच अलर्ट',
     autoSettle: 'ऑटो-सेटल मैच',
-    dailyStakeLimit: 'दैनिक सीमा',
+    sessionReminder: 'ब्रेक रिमाइंडर',
+    dailyStakeLimit: 'दैनिक बेट सीमा',
+    dailyDepositLimit: 'दैनिक जमा सीमा',
+    responsibleLimits: 'सुरक्षित गेमिंग सीमा',
     savePreferences: 'सेटिंग सेव करें',
     saved: 'सेटिंग सेव हुई',
     kycStatus: 'KYC सत्यापन',
@@ -222,6 +290,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     scorecard: 'स्कोरकार्ड',
     markets: 'मार्केट्स',
     commentary: 'कमेंट्री',
+    squads: 'प्लेइंग XI',
+    pointsTable: 'टेबल',
     liveOdds: 'लाइव ऑड्स',
     liveOddsSub: 'रियल-टाइम',
     secureFair: 'सुरक्षित',
@@ -239,7 +309,27 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     open: 'चालू',
     helpFaq: 'सहायता और FAQ',
     contactSupport: 'सपोर्ट संपर्क',
+    supportDesk: 'सपोर्ट टिकट डेस्क',
+    opsConsole: 'ऑपरेशंस कंसोल',
     termsRules: 'नियम व शर्तें',
     privacyPolicy: 'गोपनीयता नीति',
+    leaderboard: 'लीडरबोर्ड',
+    exportCsv: 'CSV डाउनलोड',
+    shareReceipt: 'शेयर',
+    partialCashOut: '50% कैश आउट',
+    autoCashOut: 'ऑटो CO',
+    fallOfWickets: 'विकेट पतन',
+    topScorers: 'शीर्ष स्कोरर',
+    installApp: 'ऐप इंस्टॉल करें',
+    appLockPin: 'ऐप लॉक PIN',
+    deleteAccount: 'खाता हटाएं',
+    clearLocalData: 'लोकल डेटा साफ करें',
+    betBuilder: 'बेट बिल्डर',
+    rewards: 'डेली रिवार्ड्स और बैज',
+    soundEffects: 'साउंड इफेक्ट्स',
+    hapticFeedback: 'वाइब्रेशन फीडबैक',
+    appTour: 'ऐप गाइड टूर',
+    backupRestore: 'बैकअप / रिस्टोर डेटा',
+    pullToRefresh: 'लाइव स्कोर रिफ्रेश करें',
   },
 };

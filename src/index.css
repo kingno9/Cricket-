@@ -61,20 +61,168 @@
 @keyframes cb-live-pulse {
   0%, 100% {
     transform: scale(1);
-    opacity: 0.4;
+    opacity: 0.45;
   }
   50% {
-    transform: scale(1.65);
+    transform: scale(1.6);
     opacity: 0;
   }
 }
 
 .cb-live-ring {
+  position: relative;
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 9999px;
+  background-color: #f02835;
+}
+
+.cb-live-ring::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background-color: #f02835;
   animation: cb-live-pulse 1.8s cubic-bezier(0.16, 1, 0.3, 1) infinite;
 }
 
+@keyframes cb-odds-up {
+  0% {
+    background-color: #bbf7d0;
+    color: #065f46;
+  }
+  100% {
+    background-color: #d2e0fb;
+    color: #0a1833;
+  }
+}
+
+@keyframes cb-odds-down {
+  0% {
+    background-color: #fecaca;
+    color: #991b1b;
+  }
+  100% {
+    background-color: #d2e0fb;
+    color: #0a1833;
+  }
+}
+
+.cb-odds-flash-up {
+  animation: cb-odds-up 0.9s ease-out;
+}
+
+.cb-odds-flash-down {
+  animation: cb-odds-down 0.9s ease-out;
+}
+
+/* Night Cricket Dark Mode Theme */
+html.dark {
+  background-color: #050b18;
+  color: #e2e8f0;
+  color-scheme: dark;
+}
+
+html.dark .bg-\[\#dde5f2\] {
+  background-color: #050b18 !important;
+}
+
+html.dark .bg-\[\#edf2f9\] {
+  background-color: #0a1326 !important;
+}
+
+html.dark .bg-\[\#f4f7fc\],
+html.dark .bg-\[\#f8fafd\],
+html.dark .bg-slate-50,
+html.dark .bg-slate-50\/70 {
+  background-color: #101d35 !important;
+}
+
+html.dark .bg-white {
+  background-color: #13223d !important;
+}
+
+html.dark .cb-hero-bg {
+  background: linear-gradient(120deg, #0d1a33 0%, #13264a 58%, #0f2040 100%) !important;
+}
+
+html.dark .cb-hero-bg img {
+  mix-blend-mode: luminosity;
+  opacity: 0.72;
+}
+
+html.dark .cb-card-shadow {
+  box-shadow: 0 6px 20px -2px rgba(0, 0, 0, 0.45), 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+html.dark .text-\[\#0a1833\],
+html.dark .text-\[\#112445\],
+html.dark .text-\[\#122649\],
+html.dark .text-\[\#1d2d4a\] {
+  color: #f1f5f9 !important;
+}
+
+html.dark .text-slate-600,
+html.dark .text-slate-700,
+html.dark .text-\[\#2c4063\] {
+  color: #cbd5e1 !important;
+}
+
+html.dark .text-slate-500,
+html.dark .text-slate-400 {
+  color: #94a3b8 !important;
+}
+
+html.dark .border-\[\#e6edf8\],
+html.dark .border-\[\#e3ebf7\],
+html.dark .border-\[\#dce6f5\],
+html.dark .border-\[\#dbe4f0\],
+html.dark .border-\[\#cfdbe9\],
+html.dark .border-\[\#d8e2f0\],
+html.dark .border-slate-100,
+html.dark .border-slate-50,
+html.dark .divide-slate-100 > :not(:first-child),
+html.dark .divide-slate-50 > :not(:first-child),
+html.dark .divide-\[\#e4ecf7\] > :not(:first-child),
+html.dark .divide-\[\#e6edf8\] > :not(:first-child) {
+  border-color: #203356 !important;
+}
+
+html.dark .bg-\[\#d2e0fb\] {
+  background-color: #1c3158 !important;
+  color: #f1f5f9 !important;
+}
+
+html.dark .bg-\[\#d2e0fb\]:hover {
+  background-color: #264173 !important;
+}
+
+html.dark .bg-\[\#e7eefb\],
+html.dark .bg-\[\#eff4ff\] {
+  background-color: #192d50 !important;
+}
+
+html.dark input,
+html.dark textarea,
+html.dark select {
+  background-color: #0e1a30;
+  color: #f1f5f9;
+  border-color: #253a60;
+}
+
+html.dark .bg-white.text-\[\#0b57f5\] {
+  color: #60a5fa !important;
+}
+
+html.dark .text-\[\#0b57f5\] {
+  color: #5b9bff !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .cb-live-ring {
+  .cb-live-ring::after,
+  .cb-odds-flash-up,
+  .cb-odds-flash-down {
     animation: none;
   }
 }

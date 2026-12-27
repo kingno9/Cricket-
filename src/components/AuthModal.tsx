@@ -1,4 +1,4 @@
-import { Clock, Globe, Headphones, Home, ListChecks, LogIn, LogOut, Settings, ShieldCheck, Wallet, X, Zap } from 'lucide-react';
+import { Clock, Gift, Globe, Headphones, Home, ListChecks, LogIn, LogOut, Settings, ShieldCheck, Wallet, X, Zap } from 'lucide-react';
 import type { User as FirebaseUser } from 'firebase/auth';
 import { CricketBetLogoMark } from './SportsIcons';
 import { formatINR } from './Header';
@@ -131,10 +131,14 @@ interface MenuDrawerProps {
   activeTab: NavTab;
   user: FirebaseUser | null;
   language?: Language;
+  darkMode?: boolean;
   t?: Translations;
   onClose: () => void;
   onSelectTab: (tab: NavTab) => void;
   onToggleLanguage?: (lang: Language) => void;
+  onToggleDarkMode?: () => void;
+  onOpenLeaderboard?: () => void;
+  onOpenRewards?: () => void;
   onOpenAuth: () => void;
 }
 
@@ -143,10 +147,14 @@ export function MenuDrawer({
   activeTab,
   user,
   language = 'en',
+  darkMode = false,
   t,
   onClose,
   onSelectTab,
   onToggleLanguage,
+  onToggleDarkMode,
+  onOpenLeaderboard,
+  onOpenRewards,
   onOpenAuth,
 }: MenuDrawerProps) {
   if (!open) return null;
@@ -204,6 +212,47 @@ export function MenuDrawer({
                 {label}
               </button>
             ))}
+
+            {onOpenLeaderboard && (
+              <button
+                type="button"
+                onClick={() => {
+                  onOpenLeaderboard();
+                  onClose();
+                }}
+                className="w-full h-10 px-3 rounded-xl flex items-center gap-2.5 text-xs font-bold text-[#0a1833] hover:bg-slate-50 cursor-pointer transition"
+              >
+                <Zap className="w-4 h-4 text-amber-500" />
+                {t?.leaderboard ?? 'Leaderboard'}
+              </button>
+            )}
+
+            {onOpenRewards && (
+              <button
+                type="button"
+                onClick={() => {
+                  onOpenRewards();
+                  onClose();
+                }}
+                className="w-full h-10 px-3 rounded-xl flex items-center gap-2.5 text-xs font-bold text-[#0a1833] hover:bg-slate-50 cursor-pointer transition"
+              >
+                <Gift className="w-4 h-4 text-[#0b57f5]" />
+                {t?.rewards ?? 'Daily Rewards'}
+              </button>
+            )}
+
+            {onToggleDarkMode && (
+              <button
+                type="button"
+                onClick={onToggleDarkMode}
+                className="w-full h-10 px-3 rounded-xl flex items-center justify-between text-xs font-bold text-[#0a1833] hover:bg-slate-50 cursor-pointer transition"
+              >
+                <span>{t?.darkMode ?? 'Dark Mode'}</span>
+                <span className="text-[10.5px] font-bold text-[#0b57f5]">
+                  {darkMode ? 'ON' : 'OFF'}
+                </span>
+              </button>
+            )}
 
             {onToggleLanguage && (
               <div className="pt-3 mt-2 border-t border-slate-100 px-1">

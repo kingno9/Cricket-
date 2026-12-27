@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { Bell, ChevronRight, Star } from 'lucide-react';
 import { TeamFlag } from './SportsIcons';
 import { formatOdds } from './Header';
@@ -31,6 +32,29 @@ export function LiveMatchCard({
   onSelectOdds,
   onOpenDetail,
 }: LiveMatchCardProps) {
+  const prevOddsRef = useRef<Record<string, number>>({});
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const [swipeX, setSwipeX] = useState(0);
+  const [oddsTrend, setOddsTrend] = useState<Record<string, 'up' | 'down'>>({});
+
+  useEffect(() => {
+    const nextTrend: Record<string, 'up' | 'down'> = {};
+    let changed = false;
+    for (const opt of match.odds) {
+      const prev = prevOddsRef.current[opt.id];
+      if (prev !== undefined && opt.odds !== prev) {
+        nextTrend[opt.id] = opt.odds > prev ? 'up' : 'down';
+        changed = true;
+      }
+      prevOddsRef.current[opt.id] = opt.odds;
+    }
+    if (changed) {
+      setOddsTrend(nextTrend);
+      const timer = window.setTimeout(() => setOddsTrend({}), 1200);
+      return () => window.clearTimeout(timer);
+    }
+  }, [match.odds]);
+
   const handlePick = (option: OddsOption) => {
     onSelectOdds({
       matchId: match.id,
@@ -43,8 +67,47 @@ export function LiveMatchCard({
     });
   };
 
+  const handleTouchStart = (e: React.TouchEvent) => {
+    const pt = e.touches[0];
+    touchStartRef.current = { x: pt.clientX, y: pt.clientY };
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (!touchStartRef.current || !onToggleFavorite) return;
+    const pt = e.touches[0];
+    const dx = pt.clientX - touchStartRef.current.x;
+    const dy = pt.clientY - touchStartRef.current.y;
+    if (dx > 12 && Math.abs(dy) < 28) {
+      setSwipeX(Math.min(54, dx * 0.6));
+    }
+  };
+
+  const handleTouchEnd = () => {
+    if (swipeX >= 42 && onToggleFavorite) {
+      onToggleFavorite(match.id);
+    }
+    setSwipeX(0);
+    touchStartRef.current = null;
+  };
+
   return (
-    <article className="bg-white rounded-xl border border-[#e6edf8] cb-card-shadow p-2.5">
+    <div className="relative overflow-hidden rounded-xl">
+      {swipeX > 6 && (
+        <div
+          aria-hidden="true"
+          className="absolute inset-y-0 left-0 w-16 bg-amber-100 text-amber-600 flex items-center justify-center rounded-l-xl"
+        >
+          <Star className="w-5 h-5 fill-amber-400 text-amber-500" />
+        </div>
+      )}
+      <article
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+        onTouchCancel={handleTouchEnd}
+        style={swipeX > 0 ? { transform: `translateX(${swipeX}px)` } : undefined}
+        className="relative bg-white rounded-xl border border-[#e6edf8] cb-card-shadow p-2.5 transition-transform duration-150"
+      >
       <div className="flex items-center justify-between gap-2 pb-1.5 mb-1.5 border-b border-slate-50">
         <span className="text-[9.5px] font-semibold text-slate-500 truncate min-w-0 flex-1">
           {match.tournament}
@@ -136,7 +199,7 @@ export function LiveMatchCard({
         </div>
       </button>
 
-      {/* Odds Buttons */}
+      {/* Odds Buttons with Live Flash Arrows */}
       <div
         className={`mt-2.5 grid gap-1.5 ${
           match.odds.length === 2 ? 'grid-cols-2' : 'grid-cols-3'
@@ -146,13 +209,20 @@ export function LiveMatchCard({
           const isSelected = selectedKeys.has(
             `${match.id}:${match.marketLabel}:${option.id}`
           );
+          const trend = oddsTrend[option.id];
+          const flashClass =
+            !isSelected && trend === 'up'
+              ? 'cb-odds-flash-up'
+              : !isSelected && trend === 'down'
+              ? 'cb-odds-flash-down'
+              : '';
           return (
             <button
               key={option.id}
               type="button"
               onClick={() => handlePick(option)}
               aria-pressed={isSelected}
-              className={`min-h-[44px] rounded-lg px-1.5 py-1.5 flex flex-col items-center justify-center transition-all active:scale-[0.97] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b57f5] ${
+              className={`min-h-[44px] rounded-lg px-1.5 py-1.5 flex flex-col items-center justify-center transition-all active:scale-[0.97] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b57f5] ${flashClass} ${
                 isSelected
                   ? 'bg-[#0b57f5] text-white shadow-[0_4px_10px_rgba(11,87,245,0.28)]'
                   : 'bg-[#d2e0fb] hover:bg-[#c1d4fa] text-[#0a1833]'
@@ -165,13 +235,24 @@ export function LiveMatchCard({
               >
                 {option.label}
               </span>
-              <span className="font-display text-[14px] font-extrabold tabular-nums leading-tight mt-0.5">
+              <span className="font-display text-[14px] font-extrabold tabular-nums leading-tight mt-0.5 inline-flex items-center gap-0.5">
                 {formatOdds(option.odds, oddsFormat)}
+                {trend === 'up' && (
+                  <span className="text-[10px] text-emerald-600 font-black" aria-label="Odds up">
+                    ↑
+                  </span>
+                )}
+                {trend === 'down' && (
+                  <span className="text-[10px] text-[#f02835] font-black" aria-label="Odds down">
+                    ↓
+                  </span>
+                )}
               </span>
             </button>
           );
         })}
       </div>
     </article>
+    </div>
   );
 }

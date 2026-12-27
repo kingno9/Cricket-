@@ -3,18 +3,26 @@ import {
   Bell,
   ChevronRight,
   Clock,
+  Compass,
+  Download,
   FileText,
+  Gift,
   Globe,
   HelpCircle,
   Lock,
   LogIn,
   LogOut,
   MessageSquare,
+  Moon,
   Shield,
   ShieldCheck,
   SlidersHorizontal,
+  Smartphone,
   Trash2,
+  Trophy,
+  Upload,
   User,
+  Volume2,
 } from 'lucide-react';
 import type { User as FirebaseUser } from 'firebase/auth';
 import { PWAInstallCard } from './PWAControls';
@@ -34,6 +42,7 @@ interface SettingsViewProps {
   depositLimit: number;
   sessionReminder: boolean;
   language: Language;
+  darkMode: boolean;
   kycVerified: boolean;
   appPin: string;
   t: Translations;
@@ -49,13 +58,24 @@ interface SettingsViewProps {
     sessionReminder: boolean;
     language: Language;
   }) => Promise<void>;
+  onToggleDarkMode: (enabled: boolean) => void;
+  soundEnabled: boolean;
+  onToggleSound: (enabled: boolean) => void;
+  hapticsEnabled: boolean;
+  onToggleHaptics: (enabled: boolean) => void;
   onSetAppPin: (pin: string) => void;
   onOpenAuth: () => void;
   onSignOut: () => void;
   onOpenKyc: () => void;
+  onOpenRewards: () => void;
+  onOpenTour: () => void;
   onOpenSupport: () => void;
+  onOpenLeaderboard: () => void;
   onOpenAdmin: () => void;
+  onExportBackup: () => void;
+  onImportBackup: (rawJson: string) => void;
   onClearLocalData: () => void;
+  onDeleteAccount: () => Promise<void>;
   onOpenInfo: (key: 'help' | 'terms' | 'privacy' | 'support') => void;
 }
 
@@ -78,17 +98,29 @@ export function SettingsView({
   depositLimit,
   sessionReminder,
   language,
+  darkMode,
   kycVerified,
   appPin,
   t,
   onSavePreferences,
+  onToggleDarkMode,
+  soundEnabled,
+  onToggleSound,
+  hapticsEnabled,
+  onToggleHaptics,
   onSetAppPin,
   onOpenAuth,
   onSignOut,
   onOpenKyc,
+  onOpenRewards,
+  onOpenTour,
   onOpenSupport,
+  onOpenLeaderboard,
   onOpenAdmin,
+  onExportBackup,
+  onImportBackup,
   onClearLocalData,
+  onDeleteAccount,
   onOpenInfo,
 }: SettingsViewProps) {
   const [nameInput, setNameInput] = useState(displayName);
@@ -103,6 +135,8 @@ export function SettingsView({
   const [langInput, setLangInput] = useState<Language>(language);
   const [pinDraft, setPinDraft] = useState('');
   const [confirmClear, setConfirmClear] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
 
@@ -156,11 +190,13 @@ export function SettingsView({
     <div className="space-y-3">
       <div>
         <h2 className="font-display text-lg font-extrabold text-[#0a1833]">{t.settings}</h2>
-        <p className="text-[11px] text-slate-500">Account, security, limits & app install</p>
+        <p className="text-[11px] text-slate-500">
+          {t.darkMode}, {t.language}, {t.responsibleLimits}
+        </p>
       </div>
 
       {/* PWA Install Card */}
-      <PWAInstallCard />
+      <PWAInstallCard label={t.installApp} />
 
       {/* Account */}
       <section className="bg-white rounded-xl cb-card-shadow border border-[#e6edf8] p-3 space-y-2.5">
@@ -231,6 +267,25 @@ export function SettingsView({
       {/* Preferences */}
       <section className="bg-white rounded-xl cb-card-shadow border border-[#e6edf8] p-3.5 space-y-3.5">
         <h3 className="font-display text-sm font-extrabold text-[#0a1833]">{t.preferences}</h3>
+
+        {/* Dark Mode Toggle */}
+        <label className="flex items-center justify-between gap-2.5 cursor-pointer">
+          <div className="flex items-center gap-2 min-w-0">
+            <Moon className="w-4 h-4 text-[#0b57f5] shrink-0" />
+            <div>
+              <span className="text-xs font-bold text-[#0a1833] block">{t.darkMode}</span>
+              <span className="text-[10.5px] text-slate-500">
+                Night cricket theme for low light
+              </span>
+            </div>
+          </div>
+          <input
+            type="checkbox"
+            checked={darkMode}
+            onChange={(e) => onToggleDarkMode(e.target.checked)}
+            className="w-4 h-4 accent-[#0b57f5] rounded cursor-pointer"
+          />
+        </label>
 
         {/* Language Toggle */}
         <div>
@@ -370,7 +425,7 @@ export function SettingsView({
           <div className="flex items-center gap-2 min-w-0">
             <Clock className="w-4 h-4 text-[#0b57f5] shrink-0" />
             <div>
-              <span className="text-xs font-bold text-[#0a1833] block">Session Reminder</span>
+              <span className="text-xs font-bold text-[#0a1833] block">{t.sessionReminder}</span>
               <span className="text-[10.5px] text-slate-500">
                 Remind me to take a break every 20 mins
               </span>
@@ -383,6 +438,42 @@ export function SettingsView({
             className="w-4 h-4 accent-[#0b57f5] rounded cursor-pointer"
           />
         </label>
+
+        <label className="flex items-center justify-between gap-2.5 cursor-pointer">
+          <div className="flex items-center gap-2 min-w-0">
+            <Volume2 className="w-4 h-4 text-[#0b57f5] shrink-0" />
+            <div>
+              <span className="text-xs font-bold text-[#0a1833] block">{t.soundEffects}</span>
+              <span className="text-[10.5px] text-slate-500">
+                Subtle chimes for wickets, sixes & wins
+              </span>
+            </div>
+          </div>
+          <input
+            type="checkbox"
+            checked={soundEnabled}
+            onChange={(e) => onToggleSound(e.target.checked)}
+            className="w-4 h-4 accent-[#0b57f5] rounded cursor-pointer"
+          />
+        </label>
+
+        <label className="flex items-center justify-between gap-2.5 cursor-pointer">
+          <div className="flex items-center gap-2 min-w-0">
+            <Smartphone className="w-4 h-4 text-[#0b57f5] shrink-0" />
+            <div>
+              <span className="text-xs font-bold text-[#0a1833] block">{t.hapticFeedback}</span>
+              <span className="text-[10.5px] text-slate-500">
+                Gentle vibration when placing bets
+              </span>
+            </div>
+          </div>
+          <input
+            type="checkbox"
+            checked={hapticsEnabled}
+            onChange={(e) => onToggleHaptics(e.target.checked)}
+            className="w-4 h-4 accent-[#0b57f5] rounded cursor-pointer"
+          />
+        </label>
       </section>
 
       {/* Responsible Limits */}
@@ -390,7 +481,7 @@ export function SettingsView({
         <div className="flex items-center gap-1.5">
           <ShieldCheck className="w-4 h-4 text-[#0b57f5]" />
           <h3 className="font-display text-sm font-extrabold text-[#0a1833]">
-            Responsible Play Limits
+            {t.responsibleLimits}
           </h3>
         </div>
 
@@ -418,7 +509,7 @@ export function SettingsView({
 
         <div>
           <span className="text-[10.5px] font-bold text-slate-600 block mb-1">
-            Daily Deposit Limit
+            {t.dailyDepositLimit}
           </span>
           <div className="grid grid-cols-4 gap-1.5">
             {DAILY_LIMIT_OPTIONS.map((opt) => (
@@ -453,7 +544,9 @@ export function SettingsView({
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-1.5">
             <Lock className="w-4 h-4 text-[#0b57f5]" />
-            <h3 className="font-display text-sm font-extrabold text-[#0a1833]">App Lock PIN</h3>
+            <h3 className="font-display text-sm font-extrabold text-[#0a1833]">
+              {t.appLockPin}
+            </h3>
           </div>
           <span
             className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
@@ -498,8 +591,44 @@ export function SettingsView({
         )}
       </section>
 
-      {/* Support, Admin Console & Legal */}
+      {/* Leaderboard, Support, Ops Console & Legal */}
       <section className="bg-white rounded-xl cb-card-shadow border border-[#e6edf8] divide-y divide-slate-100 overflow-hidden">
+        <button
+          type="button"
+          onClick={onOpenRewards}
+          className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-slate-50 transition cursor-pointer"
+        >
+          <div className="flex items-center gap-2.5">
+            <Gift className="w-4 h-4 text-[#0b57f5]" />
+            <span className="text-xs font-semibold text-[#0a1833]">{t.rewards}</span>
+          </div>
+          <ChevronRight className="w-4 h-4 text-slate-400" />
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenLeaderboard}
+          className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-slate-50 transition cursor-pointer"
+        >
+          <div className="flex items-center gap-2.5">
+            <Trophy className="w-4 h-4 text-amber-500" />
+            <span className="text-xs font-semibold text-[#0a1833]">{t.leaderboard}</span>
+          </div>
+          <ChevronRight className="w-4 h-4 text-slate-400" />
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenTour}
+          className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-slate-50 transition cursor-pointer"
+        >
+          <div className="flex items-center gap-2.5">
+            <Compass className="w-4 h-4 text-[#0b57f5]" />
+            <span className="text-xs font-semibold text-[#0a1833]">{t.appTour}</span>
+          </div>
+          <ChevronRight className="w-4 h-4 text-slate-400" />
+        </button>
+
         <button
           type="button"
           onClick={onOpenSupport}
@@ -507,7 +636,7 @@ export function SettingsView({
         >
           <div className="flex items-center gap-2.5">
             <MessageSquare className="w-4 h-4 text-[#0b57f5]" />
-            <span className="text-xs font-semibold text-[#0a1833]">Support Ticket Desk</span>
+            <span className="text-xs font-semibold text-[#0a1833]">{t.supportDesk}</span>
           </div>
           <ChevronRight className="w-4 h-4 text-slate-400" />
         </button>
@@ -519,7 +648,7 @@ export function SettingsView({
         >
           <div className="flex items-center gap-2.5">
             <SlidersHorizontal className="w-4 h-4 text-[#0a1833]" />
-            <span className="text-xs font-semibold text-[#0a1833]">Operations Console</span>
+            <span className="text-xs font-semibold text-[#0a1833]">{t.opsConsole}</span>
           </div>
           <ChevronRight className="w-4 h-4 text-slate-400" />
         </button>
@@ -545,16 +674,47 @@ export function SettingsView({
           </button>
         ))}
 
-        {/* Delete local account data */}
-        <div className="p-3 bg-slate-50/70">
+        {/* Backup / Restore & Clear Local Data & Delete Account */}
+        <div className="p-3 bg-slate-50/70 space-y-2">
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={onExportBackup}
+              className="h-9 rounded-xl border border-[#dce6f5] bg-white text-[#0b57f5] text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer hover:bg-[#eff4ff]"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Export JSON
+            </button>
+            <label className="h-9 rounded-xl border border-[#dce6f5] bg-white text-[#0a1833] text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer hover:bg-slate-50">
+              <Upload className="w-3.5 h-3.5" />
+              Import JSON
+              <input
+                type="file"
+                accept="application/json,.json"
+                className="sr-only"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  const reader = new FileReader();
+                  reader.onload = () => {
+                    if (typeof reader.result === 'string') {
+                      onImportBackup(reader.result);
+                    }
+                  };
+                  reader.readAsText(file);
+                  e.target.value = '';
+                }}
+              />
+            </label>
+          </div>
           {!confirmClear ? (
             <button
               type="button"
               onClick={() => setConfirmClear(true)}
-              className="w-full h-9 rounded-xl border border-red-200 bg-white text-[#f02835] text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer hover:bg-red-50"
+              className="w-full h-9 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer hover:bg-slate-50"
             >
               <Trash2 className="w-3.5 h-3.5" />
-              Clear Local Data & Preferences
+              {t.clearLocalData}
             </button>
           ) : (
             <div className="flex items-center gap-2">
@@ -564,7 +724,7 @@ export function SettingsView({
                   onClearLocalData();
                   setConfirmClear(false);
                 }}
-                className="flex-1 h-9 rounded-xl bg-[#f02835] text-white text-xs font-bold cursor-pointer"
+                className="flex-1 h-9 rounded-xl bg-amber-600 text-white text-xs font-bold cursor-pointer"
               >
                 Confirm Clear
               </button>
@@ -577,6 +737,44 @@ export function SettingsView({
               </button>
             </div>
           )}
+
+          {user &&
+            (!confirmDelete ? (
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(true)}
+                className="w-full h-9 rounded-xl border border-red-200 bg-white text-[#f02835] text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer hover:bg-red-50"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                {t.deleteAccount}
+              </button>
+            ) : (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={async () => {
+                    setDeleting(true);
+                    try {
+                      await onDeleteAccount();
+                    } finally {
+                      setDeleting(false);
+                      setConfirmDelete(false);
+                    }
+                  }}
+                  className="flex-1 h-9 rounded-xl bg-[#f02835] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                >
+                  {deleting ? 'Deleting...' : 'Delete Permanently'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(false)}
+                  className="h-9 px-3 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-600 cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </div>
+            ))}
         </div>
       </section>
     </div>

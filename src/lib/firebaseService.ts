@@ -495,3 +495,103 @@ export async function deleteBannerDoc(uid: string, bannerId: string): Promise<vo
     handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
+
+export async function updateBetLegsAtomic(
+  uid: string,
+  betId: string,
+  legs: ComboLeg[]
+): Promise<void> {
+  const path = `users/${uid}/bets/${betId}`;
+  try {
+    const legsJson = JSON.stringify(legs).slice(0, 1990);
+    await updateDoc(doc(db, 'users', uid, 'bets', betId), {
+      legsJson,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function partialCashOutAtomic(
+  uid: string,
+  currentBalance: number,
+  bet: Bet,
+  cashOutAmount: number,
+  remainingStake: number
+): Promise<number> {
+  if (bet.status !== 'open') {
+    throw new Error('This bet is already settled.');
+  }
+  const cleanPayout = roundMoney(cashOutAmount);
+  const cleanStake = roundMoney(Math.max(10, remainingStake));
+  const newBalance = roundMoney(currentBalance + cleanPayout);
+  const remainingPotential = roundMoney(cleanStake * bet.odds);
+  const newBetId = makeSafeId('bet');
+  const txId = makeSafeId('tx');
+  const path = `users/${uid}/bets/${bet.id}`;
+
+  try {
+    const batch = writeBatch(db);
+    const oldBetRef = doc(db, 'users', uid, 'bets', bet.id);
+    const newBetRef = doc(db, 'users', uid, 'bets', newBetId);
+    const userRef = doc(db, 'users', uid);
+    const txRef = doc(db, 'users', uid, 'transactions', txId);
+
+    batch.update(oldBetRef, {
+      status: 'cashed_out' as BetStatus,
+      settledPayout: cleanPayout,
+      updatedAt: serverTimestamp(),
+    });
+
+    const legsJson =
+      bet.legs && bet.legs.length > 0 ? JSON.stringify(bet.legs).slice(0, 1990) : undefined;
+
+    batch.set(newBetRef, {
+      id: newBetId,
+      userId: uid,
+      matchId: bet.matchId.replace(/[^a-zA-Z0-9_\-]/g, '').slice(0, 64),
+      matchTitle: clampString(bet.matchTitle, 80, 'Match'),
+      sport: bet.sport,
+      selection: clampString(bet.selection, 60, 'Selection'),
+      marketLabel: clampString(bet.marketLabel, 60, 'Match Winner'),
+      odds: roundMoney(Math.max(1.01, Math.min(1000, bet.odds))),
+      stake: cleanStake,
+      potentialPayout: remainingPotential,
+      status: 'open' as BetStatus,
+      settledPayout: 0,
+      ...(legsJson ? { legsJson } : {}),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    batch.update(userRef, {
+      walletBalance: newBalance,
+      updatedAt: serverTimestamp(),
+    });
+
+    batch.set(txRef, {
+      id: txId,
+      userId: uid,
+      type: 'cash_out' as TransactionType,
+      amount: cleanPayout,
+      label: clampString(`50% Cash out: ${bet.matchTitle}`, 100),
+      balanceAfter: newBalance,
+      createdAt: serverTimestamp(),
+    });
+
+    await batch.commit();
+    return newBalance;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteUserProfileDoc(uid: string): Promise<void> {
+  const path = `users/${uid}`;
+  try {
+    await deleteDoc(doc(db, 'users', uid));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}

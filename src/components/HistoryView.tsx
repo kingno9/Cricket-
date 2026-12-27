@@ -1,5 +1,13 @@
 import { useMemo, useState } from 'react';
-import { ArrowDownLeft, ArrowUpRight, BarChart3, Clock, Layers } from 'lucide-react';
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  BarChart3,
+  Clock,
+  Download,
+  Layers,
+  Share2,
+} from 'lucide-react';
 import { formatINR, formatOdds } from './Header';
 import type { OddsFormat } from './SettingsView';
 import type { Translations } from '../lib/i18n';
@@ -10,6 +18,7 @@ interface HistoryViewProps {
   transactions: WalletTransaction[];
   oddsFormat?: OddsFormat;
   t?: Translations;
+  onShareReceipt: (bet: Bet) => void;
 }
 
 function formatDate(d: Date | null): string {
@@ -22,7 +31,25 @@ function formatDate(d: Date | null): string {
   });
 }
 
-export function HistoryView({ bets, transactions, oddsFormat = 'decimal', t }: HistoryViewProps) {
+function downloadCSV(filename: string, rows: Array<Array<string | number>>) {
+  const escape = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
+  const csv = rows.map((r) => r.map(escape).join(',')).join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+export function HistoryView({
+  bets,
+  transactions,
+  oddsFormat = 'decimal',
+  t,
+  onShareReceipt,
+}: HistoryViewProps) {
   const [tab, setTab] = useState<'stats' | 'settled' | 'ledger'>('stats');
   const settledBets = useMemo(() => bets.filter((b) => b.status !== 'open'), [bets]);
 
@@ -40,7 +67,6 @@ export function HistoryView({ bets, transactions, oddsFormat = 'decimal', t }: H
       won + lost > 0 ? Math.round((won / (won + lost)) * 100) : settledBets.length > 0 ? 100 : 0;
     const roi = totalStaked > 0 ? Math.round((netPL / totalStaked) * 100) : 0;
 
-    // Last 8 settled bets P&L deltas (oldest -> newest)
     const series = settledBets
       .slice(0, 8)
       .reverse()
@@ -54,55 +80,92 @@ export function HistoryView({ bets, transactions, oddsFormat = 'decimal', t }: H
     return { won, lost, cashed, totalStaked, totalReturned, netPL, winRate, roi, series, maxAbs };
   }, [settledBets]);
 
+  const handleExport = () => {
+    if (tab === 'ledger') {
+      downloadCSV('cricketbet-ledger.csv', [
+        ['Date', 'Type', 'Description', 'Amount (INR)', 'Balance After (INR)'],
+        ...transactions.map((tx) => [
+          formatDate(tx.createdAt),
+          tx.type,
+          tx.label,
+          tx.amount,
+          tx.balanceAfter,
+        ]),
+      ]);
+      return;
+    }
+    downloadCSV('cricketbet-bets.csv', [
+      ['Date', 'Match', 'Selection', 'Odds', 'Stake (INR)', 'Status', 'Payout (INR)'],
+      ...settledBets.map((b) => [
+        formatDate(b.updatedAt || b.createdAt),
+        b.matchTitle,
+        b.selection,
+        b.odds,
+        b.stake,
+        b.status,
+        b.settledPayout,
+      ]),
+    ]);
+  };
+
   return (
     <div className="space-y-3">
-      <div>
-        <h2 className="font-display text-lg font-extrabold text-[#0a1833]">
-          {t?.history ?? 'History'}
-        </h2>
-        <p className="text-[11px] text-slate-500">Profit & Loss, settled bets & ledger</p>
+      <div className="flex items-center justify-between gap-2">
+        <div>
+          <h2 className="font-display text-lg font-extrabold text-[#0a1833]">
+            {t?.history ?? 'History'}
+          </h2>
+          <p className="text-[11px] text-slate-500">Profit & Loss, bets & CSV statement</p>
+        </div>
+        <button
+          type="button"
+          onClick={handleExport}
+          className="inline-flex items-center gap-1 h-8 px-2.5 rounded-full bg-white border border-[#dce6f5] hover:border-[#0b57f5] text-[10.5px] font-bold text-[#0b57f5] cursor-pointer shrink-0"
+        >
+          <Download className="w-3.5 h-3.5" />
+          {t?.exportCsv ?? 'Export CSV'}
+        </button>
       </div>
 
       <div className="bg-white rounded-xl p-1 cb-card-shadow grid grid-cols-3 gap-1 border border-[#e6edf8]">
         <button
           type="button"
           onClick={() => setTab('stats')}
-          className={`h-8 rounded-lg text-[11px] font-bold transition cursor-pointer inline-flex items-center justify-center gap-1 ${
+          className={`h-8 rounded-lg text-[10.5px] font-bold transition cursor-pointer inline-flex items-center justify-center gap-1 ${
             tab === 'stats'
               ? 'bg-[#0b57f5] text-white shadow-sm'
               : 'text-slate-600 hover:bg-slate-50'
           }`}
         >
           <BarChart3 className="w-3.5 h-3.5" />
-          P&L Stats
+          {t?.pnlStats ?? 'P&L Stats'}
         </button>
         <button
           type="button"
           onClick={() => setTab('settled')}
-          className={`h-8 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+          className={`h-8 rounded-lg text-[10.5px] font-bold transition cursor-pointer ${
             tab === 'settled'
               ? 'bg-[#0b57f5] text-white shadow-sm'
               : 'text-slate-600 hover:bg-slate-50'
           }`}
         >
-          Bets ({settledBets.length})
+          {t?.settledBets?.split(' ')[0] ?? 'Bets'} ({settledBets.length})
         </button>
         <button
           type="button"
           onClick={() => setTab('ledger')}
-          className={`h-8 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+          className={`h-8 rounded-lg text-[10.5px] font-bold transition cursor-pointer ${
             tab === 'ledger'
               ? 'bg-[#0b57f5] text-white shadow-sm'
               : 'text-slate-600 hover:bg-slate-50'
           }`}
         >
-          Ledger ({transactions.length})
+          {t?.ledger ?? 'Ledger'} ({transactions.length})
         </button>
       </div>
 
       {tab === 'stats' && (
         <div className="space-y-2.5">
-          {/* Net P&L Hero Card */}
           <div className="bg-white rounded-xl cb-card-shadow border border-[#e6edf8] p-3.5">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-semibold text-slate-500">Net Profit / Loss</span>
@@ -147,7 +210,6 @@ export function HistoryView({ bets, transactions, oddsFormat = 'decimal', t }: H
             </div>
           </div>
 
-          {/* Recent P&L Bar Chart */}
           <div className="bg-white rounded-xl cb-card-shadow border border-[#e6edf8] p-3.5">
             <h3 className="text-xs font-extrabold text-[#0a1833] mb-3">
               Recent Settled P&L
@@ -217,7 +279,7 @@ export function HistoryView({ bets, transactions, oddsFormat = 'decimal', t }: H
                         {isCombo ? (
                           <span className="inline-flex items-center gap-0.5 text-[#0b57f5] font-bold">
                             <Layers className="w-3 h-3" />
-                            Combo ({bet.legs!.length})
+                            {t?.combo ?? 'Combo'} ({bet.legs!.length})
                           </span>
                         ) : (
                           <span>{bet.matchTitle}</span>
@@ -258,6 +320,14 @@ export function HistoryView({ bets, transactions, oddsFormat = 'decimal', t }: H
                           ? `+${formatINR(bet.settledPayout)}`
                           : `-${formatINR(bet.stake)}`}
                       </p>
+                      <button
+                        type="button"
+                        onClick={() => onShareReceipt(bet)}
+                        className="mt-1 inline-flex items-center gap-1 text-[10px] font-bold text-[#0b57f5] hover:underline cursor-pointer"
+                      >
+                        <Share2 className="w-2.5 h-2.5" />
+                        {t?.shareReceipt ?? 'Share'}
+                      </button>
                     </div>
                   </div>
 
@@ -266,8 +336,15 @@ export function HistoryView({ bets, transactions, oddsFormat = 'decimal', t }: H
                       {bet.legs!.map((leg, i) => (
                         <span
                           key={`${leg.matchId}-${i}`}
-                          className="text-[9.5px] font-semibold px-2 py-0.5 rounded bg-[#f4f7fc] text-[#0a1833]"
+                          className={`text-[9.5px] font-semibold px-2 py-0.5 rounded ${
+                            leg.status === 'won'
+                              ? 'bg-emerald-50 text-emerald-700'
+                              : leg.status === 'lost'
+                              ? 'bg-red-50 text-[#f02835]'
+                              : 'bg-[#f4f7fc] text-[#0a1833]'
+                          }`}
                         >
+                          {leg.status === 'won' ? '✓ ' : leg.status === 'lost' ? '✗ ' : ''}
                           {leg.selection} · {formatOdds(leg.odds, oddsFormat)}
                         </span>
                       ))}

@@ -19,7 +19,7 @@ interface BetSlipProps {
   onClose: () => void;
   onRemoveSelection: (key: string) => void;
   onClearAll: () => void;
-  onPlaceBets: (mode: 'single' | 'combo', stakePerBet: number) => Promise<void>;
+  onPlaceBets: (mode: 'single' | 'combo' | 'builder', stakePerBet: number) => Promise<void>;
   onOpenAuth: () => void;
 }
 
@@ -62,17 +62,22 @@ export function BetSlip({
   if (!open || selections.length === 0) return null;
 
   const numericStake = Number(stakeText) || 0;
-  const effectiveMode = selections.length >= 2 ? mode : 'single';
+  const uniqueMatchIds = new Set(selections.map((s) => s.matchId));
+  const isSameMatchBuilder = selections.length >= 2 && uniqueMatchIds.size === 1;
+  const effectiveMode: 'single' | 'combo' | 'builder' =
+    selections.length >= 2 ? (mode === 'single' ? 'single' : isSameMatchBuilder ? 'builder' : 'combo') : 'single';
+  const rawCombinedOdds = selections.reduce((acc, s) => acc * s.odds, 1);
+  // Same-game correlation adjustment for realistic Bet Builder pricing
   const combinedOdds =
-    Math.round(selections.reduce((acc, s) => acc * s.odds, 1) * 100) / 100;
+    Math.round(rawCombinedOdds * (isSameMatchBuilder ? 0.92 : 1) * 100) / 100;
   const totalStake =
-    effectiveMode === 'combo' ? numericStake : numericStake * selections.length;
+    effectiveMode === 'single' ? numericStake * selections.length : numericStake;
   const potentialReturn =
-    effectiveMode === 'combo'
-      ? Math.round(numericStake * combinedOdds * 100) / 100
-      : Math.round(
+    effectiveMode === 'single'
+      ? Math.round(
           selections.reduce((sum, s) => sum + numericStake * s.odds, 0) * 100
-        ) / 100;
+        ) / 100
+      : Math.round(numericStake * combinedOdds * 100) / 100;
 
   const insufficient = totalStake > walletBalance;
   const belowMin = numericStake < 10;
@@ -155,9 +160,15 @@ export function BetSlip({
                 mode === 'combo' ? 'bg-white text-[#0b57f5] shadow-sm' : 'text-slate-600'
               }`}
             >
-              {t.combo} · {formatOdds(combinedOdds, oddsFormat)}
+              {isSameMatchBuilder ? t.betBuilder : t.combo} · {formatOdds(combinedOdds, oddsFormat)}
             </button>
           </div>
+        )}
+
+        {isSameMatchBuilder && effectiveMode === 'builder' && (
+          <p className="mt-2 text-[10px] font-semibold text-[#0b57f5] bg-[#eff4ff] border border-[#dce6f7] rounded-lg px-2.5 py-1.5">
+            {t.betBuilder}: Same-match picks combined into one ticket ({selections.length} markets).
+          </p>
         )}
 
         {/* Selections List */}
@@ -248,9 +259,11 @@ export function BetSlip({
           </div>
 
           <div className="rounded-xl bg-[#f8fafd] border border-slate-100 p-2.5 space-y-1 text-xs">
-            {effectiveMode === 'combo' && (
+            {(effectiveMode === 'combo' || effectiveMode === 'builder') && (
               <div className="flex items-center justify-between text-slate-600">
-                <span>{t.combinedOdds}</span>
+                <span>
+                  {effectiveMode === 'builder' ? `${t.betBuilder} Odds` : t.combinedOdds}
+                </span>
                 <span className="font-bold text-[#0b57f5] tabular-nums">
                   {formatOdds(combinedOdds, oddsFormat)}
                 </span>
@@ -285,6 +298,8 @@ export function BetSlip({
             <CheckCircle2 className="w-4 h-4" />
             {isSubmitting
               ? '...'
+              : effectiveMode === 'builder'
+              ? `${t.betBuilder} · ${formatINR(totalStake)}`
               : effectiveMode === 'combo'
               ? `${t.placeComboBet} · ${formatINR(totalStake)}`
               : `${t.placeBet} · ${formatINR(totalStake)}`}
