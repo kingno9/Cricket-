@@ -10,7 +10,7 @@ interface HeroCarouselProps {
   onStartBetting: (targetMatchId: string) => void;
 }
 
-const HERO_IMAGE = '/src/assets/images/hero_cricketer_1798370209459.jpg';
+const HERO_IMAGE = `${import.meta.env.BASE_URL}src/assets/images/hero_cricketer_1798370209459.jpg`;
 
 export function HeroCarousel({ lang = 'en', t, onStartBetting }: HeroCarouselProps) {
   const [activeIndex, setActiveIndex] = useState(0);
