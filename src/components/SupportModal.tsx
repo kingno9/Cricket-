@@ -1,31 +1,45 @@
 import { useState } from 'react';
 import { Headphones, MessageSquare, Send, X } from 'lucide-react';
+import type { Language } from '../lib/i18n';
 import type { SupportTicket } from '../types';
 
 interface SupportModalProps {
   open: boolean;
   tickets: SupportTicket[];
+  lang?: Language;
   onClose: () => void;
   onSubmitTicket: (topic: SupportTicket['topic'], message: string) => void;
 }
 
 const TOPICS: SupportTicket['topic'][] = ['Wallet', 'Bet', 'KYC', 'Other'];
+const TOPIC_HI: Record<SupportTicket['topic'], string> = {
+  Wallet: 'वॉलेट',
+  Bet: 'बेट',
+  KYC: 'KYC',
+  Other: 'अन्य',
+};
 
 export function SupportModal({
   open,
   tickets,
+  lang = 'en',
   onClose,
   onSubmitTicket,
 }: SupportModalProps) {
   const [topic, setTopic] = useState<SupportTicket['topic']>('Wallet');
   const [message, setMessage] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const hi = lang === 'hi';
 
   if (!open) return null;
 
   const handleSend = () => {
     if (message.trim().length < 5) {
-      setError('Please describe your issue (at least 5 characters).');
+      setError(
+        hi
+          ? 'कृपया अपनी समस्या लिखें (कम से कम 5 अक्षर)।'
+          : 'Please describe your issue (at least 5 characters).'
+      );
       return;
     }
     setError(null);
@@ -49,9 +63,11 @@ export function SupportModal({
             </div>
             <div>
               <h3 className="font-display text-sm font-extrabold text-[#0a1833]">
-                24/7 Support Desk
+                {hi ? '24/7 सपोर्ट डेस्क' : '24/7 Support Desk'}
               </h3>
-              <p className="text-[10px] text-slate-500">Create a ticket or view replies</p>
+              <p className="text-[10px] text-slate-500">
+                {hi ? 'टिकट बनाएं या जवाब देखें' : 'Create a ticket or view replies'}
+              </p>
             </div>
           </div>
           <button
@@ -78,7 +94,7 @@ export function SupportModal({
                     : 'bg-[#edf2f9] text-slate-600 hover:bg-[#dce6f7]'
                 }`}
               >
-                {item}
+                {hi ? TOPIC_HI[item] : item}
               </button>
             ))}
           </div>
@@ -91,7 +107,11 @@ export function SupportModal({
               setMessage(e.target.value);
               setError(null);
             }}
-            placeholder="Write your question about deposit, withdrawal, bets, or KYC..."
+            placeholder={
+              hi
+                ? 'जमा, निकासी, बेट्स या KYC के बारे में अपना सवाल लिखें...'
+                : 'Write your question about deposit, withdrawal, bets, or KYC...'
+            }
             className="w-full rounded-xl border border-[#cfdbe9] p-2.5 text-xs font-medium text-[#0a1833] resize-none focus:outline-none focus:ring-2 focus:ring-[#0b57f5]"
           />
 
@@ -103,7 +123,7 @@ export function SupportModal({
             className="w-full h-10 rounded-full bg-[#0b57f5] hover:bg-[#0847cc] text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <Send className="w-3.5 h-3.5" />
-            Submit Support Ticket
+            {hi ? 'सपोर्ट टिकट भेजें' : 'Submit Support Ticket'}
           </button>
         </div>
 
@@ -111,11 +131,11 @@ export function SupportModal({
         <div className="mt-4 pt-3 border-t border-slate-100 flex-1 overflow-y-auto space-y-2">
           <p className="text-[11px] font-bold text-slate-500 flex items-center gap-1">
             <MessageSquare className="w-3.5 h-3.5" />
-            Your Tickets ({tickets.length})
+            {hi ? `आपके टिकट (${tickets.length})` : `Your Tickets (${tickets.length})`}
           </p>
           {tickets.length === 0 ? (
             <p className="text-xs text-slate-400 text-center py-6">
-              No support tickets yet.
+              {hi ? 'अभी कोई सपोर्ट टिकट नहीं है।' : 'No support tickets yet.'}
             </p>
           ) : (
             tickets.map((tk) => (

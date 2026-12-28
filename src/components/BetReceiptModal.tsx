@@ -3,16 +3,19 @@ import { CheckCircle2, Copy, Share2, X } from 'lucide-react';
 import { CricketBetLogoMark } from './SportsIcons';
 import { formatINR, formatOdds } from './Header';
 import type { OddsFormat } from './SettingsView';
+import type { Language } from '../lib/i18n';
 import type { Bet } from '../types';
 
 interface BetReceiptModalProps {
   bet: Bet | null;
   oddsFormat: OddsFormat;
+  lang?: Language;
   onClose: () => void;
 }
 
-export function BetReceiptModal({ bet, oddsFormat, onClose }: BetReceiptModalProps) {
+export function BetReceiptModal({ bet, oddsFormat, lang = 'en', onClose }: BetReceiptModalProps) {
   const [copied, setCopied] = useState(false);
+  const hi = lang === 'hi';
 
   if (!bet) return null;
 
@@ -126,7 +129,13 @@ export function BetReceiptModal({ bet, oddsFormat, onClose }: BetReceiptModalPro
             className="w-full h-10 rounded-full bg-[#0b57f5] hover:bg-[#0847cc] text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
           >
             {copied ? <CheckCircle2 className="w-4 h-4" /> : typeof navigator !== 'undefined' && typeof navigator.share === 'function' ? <Share2 className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-            {copied ? 'Receipt Copied!' : 'Share / Copy Receipt'}
+            {copied
+              ? hi
+                ? 'रसीद कॉपी हो गई!'
+                : 'Receipt Copied!'
+              : hi
+              ? 'शेयर / कॉपी करें'
+              : 'Share / Copy Receipt'}
           </button>
         </div>
       </div>

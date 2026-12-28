@@ -181,15 +181,6 @@ export interface WalletTransaction {
   createdAt: Date | null;
 }
 
-export interface SavedBanner {
-  id: string;
-  userId: string;
-  title: string;
-  svgContent: string;
-  createdAt: Date | null;
-  updatedAt: Date | null;
-}
-
 export interface AppNotification {
   id: string;
   title: string;

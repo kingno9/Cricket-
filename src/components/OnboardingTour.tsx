@@ -1,34 +1,58 @@
 import { useState } from 'react';
 import { Gift, Layers, TrendingUp, X } from 'lucide-react';
 
+import type { Language } from '../lib/i18n';
+
 interface OnboardingTourProps {
   open: boolean;
+  lang?: Language;
   onFinish: () => void;
 }
 
-const STEPS = [
-  {
-    Icon: TrendingUp,
-    title: 'Live Odds & Match Depth',
-    body: 'Tap any live match card to view the Manhattan run graph, Playing XI, Points Table, and Top Scorers. Swipe a card right to save it to Favorites.',
-  },
-  {
-    Icon: Layers,
-    title: 'Combo & Bet Builder',
-    body: 'Pick odds from multiple matches for a Combo bet, or combine different markets from the same match to unlock Bet Builder automatically.',
-  },
-  {
-    Icon: Gift,
-    title: 'Auto Cash-Out & Rewards',
-    body: 'Lock profits with 50% Partial or Auto Cash-Out thresholds, claim your daily check-in streak bonus, and track unlockable badges.',
-  },
-];
+const STEPS_BY_LANG = {
+  en: [
+    {
+      Icon: TrendingUp,
+      title: 'Live Odds & Match Depth',
+      body: 'Tap any live match card to view the Manhattan run graph, Playing XI, Points Table, and Top Scorers. Swipe a card right to save it to Favorites.',
+    },
+    {
+      Icon: Layers,
+      title: 'Combo & Bet Builder',
+      body: 'Pick odds from multiple matches for a Combo bet, or combine different markets from the same match to unlock Bet Builder automatically.',
+    },
+    {
+      Icon: Gift,
+      title: 'Auto Cash-Out & Rewards',
+      body: 'Lock profits with 50% Partial or Auto Cash-Out thresholds, claim your daily check-in streak bonus, and track unlockable badges.',
+    },
+  ],
+  hi: [
+    {
+      Icon: TrendingUp,
+      title: 'लाइव ऑड्स और पूरा स्कोरकार्ड',
+      body: 'किसी भी लाइव मैच कार्ड पर टैप करके रन ग्राफ, प्लेइंग XI, पॉइंट्स टेबल और टॉप स्कोरर देखें। कार्ड को दाएं स्वाइप करके पसंदीदा में जोड़ें।',
+    },
+    {
+      Icon: Layers,
+      title: 'कॉम्बो और बेट बिल्डर',
+      body: 'अलग-अलग मैच से कॉम्बो बनाएं, या एक ही मैच के अलग मार्केट चुनकर अपने आप बेट बिल्डर टिकट बनाएं।',
+    },
+    {
+      Icon: Gift,
+      title: 'ऑटो कैश-आउट और रिवार्ड्स',
+      body: '50% आंशिक या ऑटो कैश-आउट से लाभ सुरक्षित करें, डेली स्ट्रीक बोनस लें और अपने बैज ट्रैक करें।',
+    },
+  ],
+};
 
-export function OnboardingTour({ open, onFinish }: OnboardingTourProps) {
+export function OnboardingTour({ open, lang = 'en', onFinish }: OnboardingTourProps) {
   const [step, setStep] = useState(0);
 
   if (!open) return null;
 
+  const hi = lang === 'hi';
+  const STEPS = STEPS_BY_LANG[lang];
   const current = STEPS[step];
   const Icon = current.Icon;
   const isLast = step === STEPS.length - 1;
@@ -78,7 +102,7 @@ export function OnboardingTour({ open, onFinish }: OnboardingTourProps) {
             onClick={onFinish}
             className="h-10 px-4 rounded-full bg-slate-100 text-slate-600 text-xs font-bold cursor-pointer"
           >
-            Skip
+            {hi ? 'स्किप' : 'Skip'}
           </button>
           <button
             type="button"
@@ -92,7 +116,7 @@ export function OnboardingTour({ open, onFinish }: OnboardingTourProps) {
             }}
             className="flex-1 h-10 rounded-full bg-[#0b57f5] hover:bg-[#0847cc] text-white text-xs font-bold cursor-pointer"
           >
-            {isLast ? 'Get Started' : 'Next'}
+            {isLast ? (hi ? 'शुरू करें' : 'Get Started') : hi ? 'आगे' : 'Next'}
           </button>
         </div>
       </div>

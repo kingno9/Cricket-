@@ -20,7 +20,6 @@ import {
   type BetSlipSelection,
   type BetStatus,
   type ComboLeg,
-  type SavedBanner,
   type TransactionType,
   type UserProfile,
   type WalletTransaction,
@@ -241,38 +240,6 @@ export function subscribeUserTransactions(
   );
 }
 
-export function subscribeUserBanners(
-  uid: string,
-  onData: (banners: SavedBanner[]) => void
-): Unsubscribe {
-  const path = `users/${uid}/banners`;
-  const q = query(
-    collection(db, 'users', uid, 'banners'),
-    where('userId', '==', uid),
-    limit(20)
-  );
-  return onSnapshot(
-    q,
-    (snap) => {
-      const items: SavedBanner[] = snap.docs
-        .map((d) => {
-          const data = d.data();
-          return {
-            id: String(data.id),
-            userId: String(data.userId),
-            title: String(data.title),
-            svgContent: String(data.svgContent),
-            createdAt: toDateOrNull(data.createdAt),
-            updatedAt: toDateOrNull(data.updatedAt),
-          };
-        })
-        .sort((a, b) => (b.updatedAt?.getTime() ?? 0) - (a.updatedAt?.getTime() ?? 0));
-      onData(items);
-    },
-    (error) => handleFirestoreError(error, OperationType.LIST, path)
-  );
-}
-
 export async function placeBetAtomic(
   uid: string,
   currentBalance: number,
@@ -455,44 +422,6 @@ export async function updateUserPreferences(
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
-  }
-}
-
-export async function saveBannerDoc(
-  uid: string,
-  title: string,
-  svgContent: string
-): Promise<string> {
-  const safeSvg = svgContent.slice(0, 200000);
-  if (safeSvg.length < 10) {
-    throw new Error('SVG content is too short.');
-  }
-  const bannerId = makeSafeId('bn');
-  const path = `users/${uid}/banners/${bannerId}`;
-  try {
-    const batch = writeBatch(db);
-    const ref = doc(db, 'users', uid, 'banners', bannerId);
-    batch.set(ref, {
-      id: bannerId,
-      userId: uid,
-      title: clampString(title, 80, 'CricketBet Banner'),
-      svgContent: safeSvg,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-    await batch.commit();
-    return bannerId;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, path);
-  }
-}
-
-export async function deleteBannerDoc(uid: string, bannerId: string): Promise<void> {
-  const path = `users/${uid}/banners/${bannerId}`;
-  try {
-    await deleteDoc(doc(db, 'users', uid, 'banners', bannerId));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
 

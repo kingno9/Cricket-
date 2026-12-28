@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   deleteUser,
   onAuthStateChanged,
+  reauthenticateWithPopup,
   signInWithPopup,
   signOut,
   type User as FirebaseUser,
@@ -22,6 +23,23 @@ import {
   updateUserPreferences,
 } from './lib/firebaseService';
 import { TRANSLATIONS, type Language } from './lib/i18n';
+import {
+  LIVE_COMMENTARY_POOL,
+  STORAGE_KEYS,
+  formatNowShort,
+  getOrCreateRefCode,
+  makeSelectionKey,
+  readLocalBoolean,
+  readLocalJSON,
+  readLocalNumber,
+  readLocalString,
+  writeLocalJSON,
+} from './lib/appHelpers';
+import {
+  computeCombinedOdds,
+  computeDynamicCashOut,
+  computePlayerStats,
+} from './lib/betMath';
 import { INITIAL_MATCHES } from './data/matches';
 import {
   INITIAL_VIRTUAL_BALANCE,
@@ -46,172 +64,42 @@ import { LiveMatchCard } from './components/LiveMatchCard';
 import { PopularSports } from './components/PopularSports';
 import { BottomNav } from './components/BottomNav';
 import { BetSlip } from './components/BetSlip';
-import { MatchDetailModal } from './components/MatchDetailModal';
-import { WalletModal } from './components/WalletModal';
 import { NotificationSheet } from './components/NotificationSheet';
-import { SupportModal } from './components/SupportModal';
-import { AdminConsoleModal } from './components/AdminConsoleModal';
 import { AgeGateModal, PinLockScreen } from './components/SecurityGates';
 import { OfflineIndicator } from './components/PWAControls';
-import { MyBetsView, computeDynamicCashOut } from './components/MyBetsView';
+import { MyBetsView } from './components/MyBetsView';
 import { HistoryView } from './components/HistoryView';
 import { SettingsView, type OddsFormat } from './components/SettingsView';
 import { AuthModal, InfoModal, MenuDrawer } from './components/AuthModal';
-import { LeaderboardModal } from './components/LeaderboardModal';
-import { BetReceiptModal } from './components/BetReceiptModal';
-import { RewardsModal, type StreakState } from './components/RewardsModal';
-import { OnboardingTour } from './components/OnboardingTour';
+import type { StreakState } from './components/RewardsModal';
 import { triggerFeedback } from './lib/feedback';
 
-const STORAGE_KEYS = {
-  oddsFormat: 'cb_odds_format',
-  matchAlerts: 'cb_match_alerts',
-  dailyLimit: 'cb_daily_limit',
-  depositLimit: 'cb_deposit_limit',
-  sessionReminder: 'cb_session_reminder',
-  lang: 'cb_lang',
-  autoSettle: 'cb_auto_settle',
-  kycVerified: 'cb_kyc_verified',
-  favorites: 'cb_fav_matches',
-  reminders: 'cb_reminders',
-  usedPromos: 'cb_used_promos',
-  refCode: 'cb_ref_code',
-  refCount: 'cb_ref_count',
-  supportTickets: 'cb_support_tickets',
-  withdrawQueue: 'cb_withdraw_queue',
-  ageOk: 'cb_age_ok',
-  appPin: 'cb_app_pin',
-  darkMode: 'cb_dark_mode',
-  autoCashOut: 'cb_auto_cashout',
-  soundEnabled: 'cb_sound_enabled',
-  hapticsEnabled: 'cb_haptics_enabled',
-  streak: 'cb_daily_streak',
-  tourSeen: 'cb_tour_seen',
-} as const;
+const MatchDetailModal = lazy(() =>
+  import('./components/MatchDetailModal').then((m) => ({ default: m.MatchDetailModal }))
+);
+const WalletModal = lazy(() =>
+  import('./components/WalletModal').then((m) => ({ default: m.WalletModal }))
+);
+const SupportModal = lazy(() =>
+  import('./components/SupportModal').then((m) => ({ default: m.SupportModal }))
+);
+const AdminConsoleModal = lazy(() =>
+  import('./components/AdminConsoleModal').then((m) => ({ default: m.AdminConsoleModal }))
+);
+const LeaderboardModal = lazy(() =>
+  import('./components/LeaderboardModal').then((m) => ({ default: m.LeaderboardModal }))
+);
+const RewardsModal = lazy(() =>
+  import('./components/RewardsModal').then((m) => ({ default: m.RewardsModal }))
+);
+const BetReceiptModal = lazy(() =>
+  import('./components/BetReceiptModal').then((m) => ({ default: m.BetReceiptModal }))
+);
+const OnboardingTour = lazy(() =>
+  import('./components/OnboardingTour').then((m) => ({ default: m.OnboardingTour }))
+);
 
 type InfoKey = 'odds' | 'fair' | 'payout' | 'support' | 'help' | 'terms' | 'privacy';
-
-const LIVE_COMMENTARY_POOL: Array<{
-  runs: number;
-  wickets: number;
-  badge: string;
-  badgeTone: CommentaryItem['badgeTone'];
-  text: string;
-}> = [
-  {
-    runs: 1,
-    wickets: 0,
-    badge: '1',
-    badgeTone: 'normal',
-    text: 'Pushed gently into the cover gap for a quick single.',
-  },
-  {
-    runs: 4,
-    wickets: 0,
-    badge: '4',
-    badgeTone: 'four',
-    text: 'FOUR! Crisp drive through extra cover races away to the boundary.',
-  },
-  {
-    runs: 2,
-    wickets: 0,
-    badge: '2',
-    badgeTone: 'normal',
-    text: 'Worked off the pads into deep square leg, easy brace.',
-  },
-  {
-    runs: 6,
-    wickets: 0,
-    badge: '6',
-    badgeTone: 'six',
-    text: 'SIX! Clean swing over long-on, sails high into the stands!',
-  },
-  {
-    runs: 0,
-    wickets: 1,
-    badge: 'W',
-    badgeTone: 'wicket',
-    text: 'OUT! Leading edge straight up, safely taken inside the circle.',
-  },
-  {
-    runs: 0,
-    wickets: 0,
-    badge: '0',
-    badgeTone: 'normal',
-    text: 'Good length delivery outside off, dot ball.',
-  },
-];
-
-function readLocalBoolean(key: string, fallback: boolean): boolean {
-  try {
-    const val = window.localStorage.getItem(key);
-    if (val === null) return fallback;
-    return val === 'true';
-  } catch {
-    return fallback;
-  }
-}
-
-function readLocalNumber(key: string, fallback: number): number {
-  try {
-    const val = window.localStorage.getItem(key);
-    if (val === null) return fallback;
-    const num = Number(val);
-    return Number.isFinite(num) && num >= 0 ? num : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function readLocalString(key: string, fallback: string): string {
-  try {
-    const val = window.localStorage.getItem(key);
-    return val !== null ? val : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function readLocalJSON<T>(key: string, fallback: T): T {
-  try {
-    const val = window.localStorage.getItem(key);
-    if (!val) return fallback;
-    return JSON.parse(val) as T;
-  } catch {
-    return fallback;
-  }
-}
-
-function writeLocalJSON(key: string, value: unknown): void {
-  try {
-    window.localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // Ignore storage quota/privacy errors
-  }
-}
-
-function formatNowShort(): string {
-  return new Date().toLocaleTimeString('en-IN', {
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
-function makeSelectionKey(sel: Pick<BetSlipSelection, 'matchId' | 'selectionId'>): string {
-  return `${sel.matchId}:${sel.selectionId}`;
-}
-
-function getOrCreateRefCode(): string {
-  const existing = readLocalString(STORAGE_KEYS.refCode, '');
-  if (existing) return existing;
-  const created = `CB${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
-  try {
-    window.localStorage.setItem(STORAGE_KEYS.refCode, created);
-  } catch {
-    // Ignore
-  }
-  return created;
-}
 
 function CricketBetApp() {
   const [activeTab, setActiveTab] = useState<NavTab>('home');
@@ -457,7 +345,7 @@ function CricketBetApp() {
   );
 
   const combinedOdds = useMemo(
-    () => Math.round(betSelections.reduce((acc, s) => acc * s.odds, 1) * 100) / 100,
+    () => computeCombinedOdds(betSelections.map((s) => s.odds)),
     [betSelections]
   );
 
@@ -466,21 +354,10 @@ function CricketBetApp() {
     [matches, detailMatchId]
   );
 
-  const { playerNetPL, playerWinRate } = useMemo(() => {
-    const settled = activeBets.filter((b) => b.status !== 'open');
-    const totalStaked = settled.reduce((s, b) => s + b.stake, 0);
-    const totalReturned = settled.reduce(
-      (s, b) => s + (b.status === 'won' || b.status === 'cashed_out' ? b.settledPayout : 0),
-      0
-    );
-    const wins = settled.filter(
-      (b) => b.status === 'won' || (b.status === 'cashed_out' && b.settledPayout > b.stake)
-    ).length;
-    return {
-      playerNetPL: Math.round((totalReturned - totalStaked) * 100) / 100,
-      playerWinRate: settled.length > 0 ? Math.round((wins / settled.length) * 100) : 0,
-    };
-  }, [activeBets]);
+  const { playerNetPL, playerWinRate } = useMemo(
+    () => computePlayerStats(activeBets),
+    [activeBets]
+  );
 
   const betsRef = useRef<Bet[]>(activeBets);
   const balanceRef = useRef<number>(activeBalance);
@@ -937,9 +814,10 @@ function CricketBetApp() {
 
     const isBuilder = mode === 'builder' && betSelections.length >= 2;
     const isMulti = (mode === 'combo' || isBuilder) && betSelections.length >= 2;
-    const ticketOdds = isBuilder
-      ? Math.round(combinedOdds * 0.92 * 100) / 100
-      : combinedOdds;
+    const ticketOdds = computeCombinedOdds(
+      betSelections.map((s) => s.odds),
+      isBuilder
+    );
     const comboLegs: ComboLeg[] | undefined = isMulti
       ? betSelections.map((s) => ({
           matchId: s.matchId,
@@ -1568,18 +1446,33 @@ function CricketBetApp() {
   const handleDeleteAccount = async () => {
     if (!user) return;
     try {
+      await reauthenticateWithPopup(user, googleProvider);
       await deleteUserProfileDoc(user.uid);
       await deleteUser(user);
       handleClearLocalData();
       setAuthModalOpen(false);
-      showToast('Account deleted');
+      showToast(language === 'hi' ? 'अकाउंट हटा दिया गया' : 'Account deleted');
     } catch (err) {
       const code =
         err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
-      if (code === 'auth/requires-recent-login') {
-        showToast('Please sign out and sign in again to delete your account.');
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        showToast(
+          language === 'hi'
+            ? 'अकाउंट डिलीट करने के लिए सत्यापन रद्द किया गया।'
+            : 'Verification cancelled. Account was not deleted.'
+        );
+      } else if (code === 'auth/requires-recent-login') {
+        showToast(
+          language === 'hi'
+            ? 'कृपया दोबारा साइन-इन करके अकाउंट डिलीट करें।'
+            : 'Please sign out and sign in again to delete your account.'
+        );
       } else {
-        showToast('Could not delete account right now.');
+        showToast(
+          language === 'hi'
+            ? 'अभी अकाउंट डिलीट नहीं हो सका।'
+            : 'Could not delete account right now.'
+        );
       }
       throw err;
     }
@@ -1707,6 +1600,7 @@ function CricketBetApp() {
     return (
       <AgeGateModal
         open
+        lang={language}
         onConfirm={() => {
           setAgeVerified(true);
           try {
@@ -1723,7 +1617,13 @@ function CricketBetApp() {
   }
 
   if (pinLocked && appPin) {
-    return <PinLockScreen expectedPin={appPin} onUnlock={() => setPinLocked(false)} />;
+    return (
+      <PinLockScreen
+        expectedPin={appPin}
+        lang={language}
+        onUnlock={() => setPinLocked(false)}
+      />
+    );
   }
 
   return (
@@ -2054,14 +1954,18 @@ function CricketBetApp() {
         )}
 
         {/* Modals & Sheets */}
-        <MatchDetailModal
-          match={detailMatch}
-          selectedKeys={selectedKeys}
-          oddsFormat={oddsFormat}
-          t={t}
-          onClose={() => setDetailMatchId(null)}
-          onToggleOdds={handleToggleOdds}
-        />
+        <Suspense fallback={null}>
+          {detailMatch && (
+            <MatchDetailModal
+              match={detailMatch}
+              selectedKeys={selectedKeys}
+              oddsFormat={oddsFormat}
+              t={t}
+              onClose={() => setDetailMatchId(null)}
+              onToggleOdds={handleToggleOdds}
+            />
+          )}
+        </Suspense>
 
         <BetSlip
           selections={betSelections}
@@ -2084,24 +1988,28 @@ function CricketBetApp() {
           }}
         />
 
-        <WalletModal
-          key={`${walletModal.open}-${walletModal.tab}`}
-          open={walletModal.open}
-          initialTab={walletModal.tab}
-          walletBalance={activeBalance}
-          kycVerified={kycVerified}
-          referralCode={referralCode}
-          referralCount={referralCount}
-          usedPromos={usedPromos}
-          depositLimit={depositLimit}
-          todayDeposited={todayDeposited}
-          t={t}
-          onClose={() => setWalletModal((prev) => ({ ...prev, open: false }))}
-          onDeposit={handleDeposit}
-          onWithdraw={handleWithdraw}
-          onCompleteKyc={handleCompleteKyc}
-          onCopyReferral={handleCopyReferral}
-        />
+        <Suspense fallback={null}>
+          {walletModal.open && (
+            <WalletModal
+              key={`${walletModal.open}-${walletModal.tab}`}
+              open={walletModal.open}
+              initialTab={walletModal.tab}
+              walletBalance={activeBalance}
+              kycVerified={kycVerified}
+              referralCode={referralCode}
+              referralCount={referralCount}
+              usedPromos={usedPromos}
+              depositLimit={depositLimit}
+              todayDeposited={todayDeposited}
+              t={t}
+              onClose={() => setWalletModal((prev) => ({ ...prev, open: false }))}
+              onDeposit={handleDeposit}
+              onWithdraw={handleWithdraw}
+              onCompleteKyc={handleCompleteKyc}
+              onCopyReferral={handleCopyReferral}
+            />
+          )}
+        </Suspense>
 
         <NotificationSheet
           open={notifOpen}
@@ -2111,35 +2019,43 @@ function CricketBetApp() {
           onMarkAllRead={handleMarkAllRead}
         />
 
-        <SupportModal
-          open={supportOpen}
-          tickets={supportTickets}
-          onClose={() => setSupportOpen(false)}
-          onSubmitTicket={handleSubmitTicket}
-        />
+        <Suspense fallback={null}>
+          {supportOpen && (
+            <SupportModal
+              open={supportOpen}
+              tickets={supportTickets}
+              lang={language}
+              onClose={() => setSupportOpen(false)}
+              onSubmitTicket={handleSubmitTicket}
+            />
+          )}
 
-        <AdminConsoleModal
-          open={adminOpen}
-          matches={matches}
-          withdrawals={withdrawQueue}
-          kycVerified={kycVerified}
-          onClose={() => setAdminOpen(false)}
-          onToggleMatchLive={handleToggleMatchLive}
-          onAdjustOdds={handleAdjustOdds}
-          onAddMatch={handleAddMatch}
-          onReviewWithdrawal={handleReviewWithdrawal}
-          onToggleKyc={() => {
-            setKycVerified((prev) => {
-              const next = !prev;
-              try {
-                window.localStorage.setItem(STORAGE_KEYS.kycVerified, String(next));
-              } catch {
-                // Ignore
-              }
-              return next;
-            });
-          }}
-        />
+          {adminOpen && (
+            <AdminConsoleModal
+              open={adminOpen}
+              matches={matches}
+              withdrawals={withdrawQueue}
+              kycVerified={kycVerified}
+              lang={language}
+              onClose={() => setAdminOpen(false)}
+              onToggleMatchLive={handleToggleMatchLive}
+              onAdjustOdds={handleAdjustOdds}
+              onAddMatch={handleAddMatch}
+              onReviewWithdrawal={handleReviewWithdrawal}
+              onToggleKyc={() => {
+                setKycVerified((prev) => {
+                  const next = !prev;
+                  try {
+                    window.localStorage.setItem(STORAGE_KEYS.kycVerified, String(next));
+                  } catch {
+                    // Ignore
+                  }
+                  return next;
+                });
+              }}
+            />
+          )}
+        </Suspense>
 
         <MenuDrawer
           open={menuOpen}
@@ -2168,31 +2084,43 @@ function CricketBetApp() {
           onSignOut={() => void handleSignOut()}
         />
 
-        <LeaderboardModal
-          open={leaderboardOpen}
-          playerName={activeDisplayName}
-          playerNetPL={playerNetPL}
-          playerWinRate={playerWinRate}
-          t={t}
-          onClose={() => setLeaderboardOpen(false)}
-        />
+        <Suspense fallback={null}>
+          {leaderboardOpen && (
+            <LeaderboardModal
+              open={leaderboardOpen}
+              playerName={activeDisplayName}
+              playerNetPL={playerNetPL}
+              playerWinRate={playerWinRate}
+              t={t}
+              onClose={() => setLeaderboardOpen(false)}
+            />
+          )}
 
-        <RewardsModal
-          open={rewardsOpen}
-          streak={streak}
-          bets={activeBets}
-          t={t}
-          onClose={() => setRewardsOpen(false)}
-          onClaimDaily={handleClaimDaily}
-        />
+          {rewardsOpen && (
+            <RewardsModal
+              open={rewardsOpen}
+              streak={streak}
+              bets={activeBets}
+              t={t}
+              lang={language}
+              onClose={() => setRewardsOpen(false)}
+              onClaimDaily={handleClaimDaily}
+            />
+          )}
 
-        <BetReceiptModal
-          bet={receiptBet}
-          oddsFormat={oddsFormat}
-          onClose={() => setReceiptBet(null)}
-        />
+          {receiptBet && (
+            <BetReceiptModal
+              bet={receiptBet}
+              oddsFormat={oddsFormat}
+              lang={language}
+              onClose={() => setReceiptBet(null)}
+            />
+          )}
 
-        <OnboardingTour open={tourOpen} onFinish={handleFinishTour} />
+          {tourOpen && (
+            <OnboardingTour open={tourOpen} lang={language} onFinish={handleFinishTour} />
+          )}
+        </Suspense>
 
         <InfoModal featureKey={infoKey} onClose={() => setInfoKey(null)} />
       </div>

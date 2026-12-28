@@ -1,6 +1,6 @@
 import { Award, Check, Flame, Gift, Target, X } from 'lucide-react';
 import { formatINR } from './Header';
-import type { Translations } from '../lib/i18n';
+import type { Language, Translations } from '../lib/i18n';
 import type { Bet } from '../types';
 
 export interface StreakState {
@@ -13,6 +13,7 @@ interface RewardsModalProps {
   streak: StreakState;
   bets: Bet[];
   t: Translations;
+  lang?: Language;
   onClose: () => void;
   onClaimDaily: (bonusAmount: number) => Promise<void>;
 }
@@ -28,10 +29,12 @@ export function RewardsModal({
   streak,
   bets,
   t,
+  lang = 'en',
   onClose,
   onClaimDaily,
 }: RewardsModalProps) {
   if (!open) return null;
+  const hi = lang === 'hi';
 
   const today = getTodayKey();
   const claimedToday = streak.lastClaimDate === today;
@@ -106,11 +109,11 @@ export function RewardsModal({
               <div className="flex items-center gap-1.5">
                 <Flame className="w-4 h-4 text-orange-500 fill-orange-400" />
                 <h4 className="font-display text-sm font-extrabold text-[#0a1833]">
-                  Daily Check-in Streak
+                  {hi ? 'डेली चेक-इन स्ट्रीक' : 'Daily Check-in Streak'}
                 </h4>
               </div>
               <span className="text-[10.5px] font-extrabold text-orange-600 bg-orange-50 px-2 py-0.5 rounded-full tabular-nums">
-                {streak.count} Day{streak.count === 1 ? '' : 's'}
+                {hi ? `${streak.count} दिन` : `${streak.count} Day${streak.count === 1 ? '' : 's'}`}
               </span>
             </div>
 
@@ -148,12 +151,12 @@ export function RewardsModal({
               {claimedToday ? (
                 <>
                   <Check className="w-4 h-4" />
-                  Claimed Today — Come Back Tomorrow
+                  {hi ? 'आज क्लेम हो गया — कल वापस आएं' : 'Claimed Today — Come Back Tomorrow'}
                 </>
               ) : (
                 <>
                   <Gift className="w-4 h-4" />
-                  Claim Today&apos;s Bonus · ₹{nextReward}
+                  {hi ? `आज का बोनस लें · ₹${nextReward}` : `Claim Today's Bonus · ₹${nextReward}`}
                 </>
               )}
             </button>
@@ -165,7 +168,7 @@ export function RewardsModal({
               <div className="flex items-center gap-1.5">
                 <Target className="w-4 h-4 text-[#0b57f5]" />
                 <h4 className="font-display text-sm font-extrabold text-[#0a1833]">
-                  Monthly Winnings Goal
+                  {hi ? 'मासिक जीत का लक्ष्य' : 'Monthly Winnings Goal'}
                 </h4>
               </div>
               <span className="text-[11px] font-extrabold text-[#0b57f5] tabular-nums">
@@ -179,7 +182,9 @@ export function RewardsModal({
               />
             </div>
             <p className="text-[10.5px] font-semibold text-slate-500 tabular-nums">
-              {formatINR(monthWon)} / {formatINR(monthlyTarget)} won this month
+              {hi
+                ? `इस माह ${formatINR(monthWon)} / ${formatINR(monthlyTarget)} जीते`
+                : `${formatINR(monthWon)} / ${formatINR(monthlyTarget)} won this month`}
             </p>
           </section>
 
@@ -189,7 +194,7 @@ export function RewardsModal({
               <div className="flex items-center gap-1.5">
                 <Award className="w-4 h-4 text-amber-500" />
                 <h4 className="font-display text-sm font-extrabold text-[#0a1833]">
-                  Achievements
+                  {hi ? 'उपलब्धियां व बैज' : 'Achievements'}
                 </h4>
               </div>
               <span className="text-[10.5px] font-bold text-slate-500 tabular-nums">

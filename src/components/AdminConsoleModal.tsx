@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Check, Plus, Shield, SlidersHorizontal, X } from 'lucide-react';
 import { formatINR } from './Header';
+import type { Language } from '../lib/i18n';
 import type { Match, PendingWithdrawal, SportId } from '../types';
 
 interface AdminConsoleModalProps {
@@ -8,6 +9,7 @@ interface AdminConsoleModalProps {
   matches: Match[];
   withdrawals: PendingWithdrawal[];
   kycVerified: boolean;
+  lang?: Language;
   onClose: () => void;
   onToggleMatchLive: (matchId: string) => void;
   onAdjustOdds: (matchId: string, optionId: string, delta: number) => void;
@@ -21,6 +23,7 @@ export function AdminConsoleModal({
   matches,
   withdrawals,
   kycVerified,
+  lang = 'en',
   onClose,
   onToggleMatchLive,
   onAdjustOdds,
@@ -28,6 +31,7 @@ export function AdminConsoleModal({
   onReviewWithdrawal,
   onToggleKyc,
 }: AdminConsoleModalProps) {
+  const hi = lang === 'hi';
   const [tab, setTab] = useState<'matches' | 'withdrawals' | 'add'>('matches');
   const [teamA, setTeamA] = useState('MI');
   const [teamB, setTeamB] = useState('CSK');
@@ -81,10 +85,10 @@ export function AdminConsoleModal({
               </div>
               <div>
                 <h3 className="font-display text-sm font-extrabold text-[#0a1833]">
-                  Operations Console
+                  {hi ? 'ऑपरेशंस कंसोल' : 'Operations Console'}
                 </h3>
                 <p className="text-[10px] text-slate-500">
-                  Local match, odds & payout controls
+                  {hi ? 'लोकल मैच, ऑड्स और पेआउट कंट्रोल' : 'Local match, odds & payout controls'}
                 </p>
               </div>
             </div>
@@ -106,7 +110,7 @@ export function AdminConsoleModal({
                 tab === 'matches' ? 'bg-white text-[#0b57f5] shadow-sm' : 'text-slate-600'
               }`}
             >
-              Odds ({matches.length})
+              {hi ? `ऑड्स (${matches.length})` : `Odds (${matches.length})`}
             </button>
             <button
               type="button"
@@ -115,7 +119,9 @@ export function AdminConsoleModal({
                 tab === 'withdrawals' ? 'bg-white text-[#0b57f5] shadow-sm' : 'text-slate-600'
               }`}
             >
-              Payouts ({withdrawals.filter((w) => w.status === 'pending').length})
+              {hi
+                ? `पेआउट (${withdrawals.filter((w) => w.status === 'pending').length})`
+                : `Payouts (${withdrawals.filter((w) => w.status === 'pending').length})`}
             </button>
             <button
               type="button"
@@ -125,7 +131,7 @@ export function AdminConsoleModal({
               }`}
             >
               <Plus className="w-3 h-3" />
-              Add Match
+              {hi ? 'मैच जोड़ें' : 'Add Match'}
             </button>
           </div>
         </div>
@@ -190,8 +196,12 @@ export function AdminConsoleModal({
                 <div className="flex items-center gap-2">
                   <Shield className="w-4 h-4 text-[#0b57f5]" />
                   <div>
-                    <p className="text-xs font-bold text-[#0a1833]">Local KYC Status</p>
-                    <p className="text-[10px] text-slate-500">Toggle for testing payouts</p>
+                    <p className="text-xs font-bold text-[#0a1833]">
+                      {hi ? 'लोकल KYC स्थिति' : 'Local KYC Status'}
+                    </p>
+                    <p className="text-[10px] text-slate-500">
+                      {hi ? 'पेआउट टेस्ट करने के लिए बदलें' : 'Toggle for testing payouts'}
+                    </p>
                   </div>
                 </div>
                 <button
@@ -203,13 +213,13 @@ export function AdminConsoleModal({
                       : 'bg-slate-100 text-slate-600'
                   }`}
                 >
-                  {kycVerified ? 'Verified' : 'Unverified'}
+                  {kycVerified ? (hi ? 'सत्यापित' : 'Verified') : hi ? 'असत्यापित' : 'Unverified'}
                 </button>
               </div>
 
               {withdrawals.length === 0 ? (
                 <div className="bg-white rounded-xl border border-[#e6edf8] p-6 text-center text-xs text-slate-500">
-                  No withdrawal requests queued yet.
+                  {hi ? 'अभी कोई निकासी अनुरोध नहीं है।' : 'No withdrawal requests queued yet.'}
                 </div>
               ) : (
                 withdrawals.map((w) => (
@@ -233,14 +243,14 @@ export function AdminConsoleModal({
                           className="h-7 px-2.5 rounded-lg bg-emerald-600 text-white text-[10.5px] font-bold inline-flex items-center gap-0.5 cursor-pointer"
                         >
                           <Check className="w-3 h-3" />
-                          Approve
+                          {hi ? 'स्वीकृत' : 'Approve'}
                         </button>
                         <button
                           type="button"
                           onClick={() => onReviewWithdrawal(w.id, 'rejected')}
                           className="h-7 px-2.5 rounded-lg bg-red-50 text-[#f02835] text-[10.5px] font-bold cursor-pointer"
                         >
-                          Reject
+                          {hi ? 'अस्वीकृत' : 'Reject'}
                         </button>
                       </div>
                     ) : (
@@ -319,7 +329,7 @@ export function AdminConsoleModal({
                 onClick={handleCreateMatch}
                 className="w-full h-10 rounded-full bg-[#0b57f5] hover:bg-[#0847cc] text-white text-xs font-bold cursor-pointer"
               >
-                Publish Match to Home
+                {hi ? 'होम पर मैच पब्लिश करें' : 'Publish Match to Home'}
               </button>
             </div>
           )}
